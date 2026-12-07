@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dos AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/layout-v2.css">
+</head>
+<body>
+  <div class="orb orb-a" aria-hidden="true"></div>
+  <div class="orb orb-b" aria-hidden="true"></div>
+
+  <header class="hero">
+    <div class="hero-text">
+      <p class="label">A LITTLE OFFICE, BIG IDEAS</p>
+      <h1>ออฟฟิศเล็ก ๆ ของทีม AI</h1>
+      <p class="sub">มอบหมายงาน แล้วให้ทีมช่วยกันสร้างผลงาน ทุกอย่างทำงานอยู่ในเครื่องของคุณ</p>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chip-llm">โมเดลข้อความ: กำลังตรวจสอบ</span>
+      <span class="chip" id="chip-img">ComfyUI: กำลังตรวจสอบ</span>
+    </div>
+  </header>
+
+  <div class="ticker panel">
+    <span class="live"><i></i>LIVE</span>
+    <span class="activity-text" id="activity-text">ยังไม่มีกิจกรรม</span>
+    <span class="muted small" id="activity-count"></span>
+  </div>
+
+  <main class="grid layout-v2">
+    <div class="split">
+    <div class="col-left">
+    <!-- Office -->
+    <section class="panel office-panel">
+      <div class="panel-head">
+        <div><p class="label">OFFICE</p><h2>ห้องทำงานของทีม</h2></div>
+        <span class="muted small">คลิกโต๊ะเพื่อดูรายละเอียด</span>
+      </div>
+      <div class="office" id="office">
+        <span class="spark" style="--x:12%;--y:34%;--d:0s"></span>
+        <span class="spark" style="--x:27%;--y:72%;--d:1.2s"></span>
+        <span class="spark" style="--x:48%;--y:90%;--d:2.4s"></span>
+        <span class="spark" style="--x:61%;--y:38%;--d:.6s"></span>
+        <span class="spark" style="--x:88%;--y:64%;--d:3s"></span>
+        <span class="spark" style="--x:37%;--y:26%;--d:1.8s"></span>
+        <span class="spark" style="--x:72%;--y:88%;--d:4s"></span>
+        <span class="spark" style="--x:5%;--y:82%;--d:2.9s"></span>
+
+        <span class="neon-sign">DOS AI</span>
+        <div class="shelf" style="--x:80%;--y:4%"><i></i><i></i><i></i><i></i></div>
+        <div class="plant" style="--x:94%;--y:3%"></div>
+        <div class="lamp" style="--x:1%;--y:46%"></div>
+        <div class="lamp" style="--x:94%;--y:46%"></div>
+        <div class="rug"></div>
+        <div class="door"></div>
+        <div class="window" aria-hidden="true"></div>
+        <div class="pet" aria-hidden="true"><i></i></div>
+
+        <div class="desk" data-agent="researcher" style="--x:6%;--y:20%;--c:#60a5fa;--hair:#2a2140">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Researcher</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+        <div class="desk" data-agent="manager" style="--x:39%;--y:15%;--c:#fbbf24;--hair:#3b2a1e">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Manager</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+        <div class="desk" data-agent="reviewer" style="--x:72%;--y:20%;--c:#a78bfa;--hair:#1f1b2e">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Reviewer</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+        <div class="desk" data-agent="developer" style="--x:6%;--y:60%;--c:#34d399;--hair:#2b1d14">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Developer</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+        <div class="desk" data-agent="security" style="--x:39%;--y:60%;--c:#94a3b8;--hair:#1e293b">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Security</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+        <div class="desk" data-agent="artist" style="--x:72%;--y:60%;--c:#f472b6;--hair:#5a3a25">
+          <div class="bubble"></div>
+          <div class="nameplate"><b>Artist</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="monitor"><div class="screen"></div></div>
+          <div class="keys"></div>
+          <div class="desk-top"></div>
+          <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Selected agent -->
+    <aside class="panel agent-panel">
+      <p class="label">AGENT</p>
+      <div class="agent-hero">
+        <div class="avatar" id="ag-avatar"><div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div></div>
+        <div class="agent-meta">
+          <h2 id="ag-name">Manager</h2>
+          <p class="muted small" id="ag-label">ผู้จัดการ</p>
+          <span class="pill pill-idle" id="ag-status">พร้อมรับงาน</span>
+        </div>
+      </div>
+      <p class="muted small" id="ag-role"></p>
+      <div class="model-pick">
+        <label class="field-label" for="ag-model">โมเดลข้อความของ agent นี้</label>
+        <select id="ag-model"></select>
+        <p class="muted small" id="ag-model-note"></p>
+      </div>
+      <h3>งานที่กำลังทำ</h3>
+      <div class="box" id="ag-task">ยังไม่มีงานในมือ</div>
+      <h3>ข้อความล่าสุดจากคนนี้</h3>
+      <div class="box box-scroll" id="ag-last">ยังไม่มีข้อความ</div>
+    </aside>
+
+    <!-- Journal -->
+    <section class="panel journal-panel">
+      <div class="panel-head">
+        <div><p class="label">TEAM JOURNAL</p><h2>ความเคลื่อนไหวของทีม</h2></div>
+      </div>
+      <ol class="journal" id="journal"><li class="muted empty">ยังไม่มีความเคลื่อนไหว</li></ol>
+    </section>
+    </div>
+
+    <div class="col-right">
+    <!-- Request -->
+    <section class="panel request-panel">
+      <div class="panel-head">
+        <div><p class="label">LET'S MAKE SOMETHING</p><h2>วันนี้ให้ทีมช่วยอะไรดี?</h2></div>
+        <span class="pill pill-busy" id="busy-chip" hidden>กำลังทำงาน</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab is-active" data-mode="assign">มอบหมายงานให้ทีม</button>
+        <button type="button" class="tab" data-mode="image">สร้างภาพ</button>
+        <button type="button" class="tab tab-report" data-mode="report">ดูงานก่อนหน้า</button>
+      </div>
+      <p class="hint" id="mode-hint"></p>
+      <form id="job-form">
+        <label class="field-label" for="prompt" id="prompt-label"></label>
+        <textarea id="prompt" maxlength="4000"></textarea>
+        <div class="form-foot">
+          <span class="muted small" id="counter">0/4,000 · Ctrl + Enter เพื่อส่ง</span>
+          <button type="submit" class="btn-primary" id="submit">ส่งงาน</button>
+        </div>
+      </form>
+      <p class="muted small model-line" id="model-line"></p>
+    </section>
+
+    <!-- Result -->
+    <section class="panel result-panel">
+      <div class="panel-head">
+        <div><p class="label">PROGRESS &amp; RESULT</p><h2>ความคืบหน้าและผลงาน</h2></div>
+        <div class="actions">
+          <button type="button" class="btn-ghost" id="copy-btn" disabled>คัดลอก</button>
+          <a class="btn-ghost disabled" id="save-btn" href="#" aria-disabled="true" download>บันทึก .txt</a>
+        </div>
+      </div>
+      <div class="result-body" id="result">
+        <p class="muted">ยังไม่มีผลงาน ลองมอบหมายงานดูครับ</p>
+      </div>
+    </section>
+    </div>
+    </div><!-- /split -->
+
+    <!-- Team memory: lessons the team keeps, and advice waiting for your approval -->
+    <section class="panel team-panel">
+      <div class="panel-head">
+        <div><p class="label">TEAM MEMORY</p><h2>บทเรียนและการพัฒนาทีม</h2></div>
+        <button type="button" class="btn-ghost" id="review-btn">ให้ Developer ทบทวนบทเรียน</button>
+      </div>
+      <p class="muted small" id="review-note"></p>
+      <div class="team-grid">
+        <div>
+          <h3>บทเรียนที่ทีมจำไว้</h3>
+          <ul class="lessons" id="lessons"></ul>
+        </div>
+        <div>
+          <h3>ข้อเสนอจาก Developer</h3>
+          <ul class="proposals" id="proposals"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="panel history-panel">
+      <div class="panel-head">
+        <div><p class="label">SAVED ON YOUR COMPUTER</p><h2>งานก่อนหน้า</h2></div>
+        <button type="button" class="btn-ghost" id="reload-btn">โหลดใหม่</button>
+      </div>
+      <ul class="history" id="history"></ul>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>DOS AI · TEAM</span>
+    <span>Ollama + ComfyUI ทำงานบนเครื่องของคุณ</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

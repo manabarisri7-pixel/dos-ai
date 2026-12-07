@@ -1,0 +1,93 @@
+/* Dos AI · layout v2 (mockup) — ออฟฟิศซ้าย ช่องพิมพ์ขวา
+   ไฟล์นี้ override style.css อย่างเดียว ไม่เปลี่ยน id/class ที่ app.js ใช้ */
+
+/* 1) หัวเว็บกระชับขึ้น เพื่อดันช่องพิมพ์ขึ้นมาในจอแรก */
+.hero { margin-top: 12px !important; margin-bottom: 12px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.hero h1 { font-size: clamp(22px, 2.4vw, 30px) !important; }
+.hero .sub { margin-top: 2px; }
+
+/* 2) โครงสองคอลัมน์ */
+.layout-v2 { grid-template-columns: minmax(0, 1fr); align-items: start; }
+/* .split ครอบเฉพาะสองคอลัมน์ ให้คอลัมน์ขวา sticky แค่ในส่วนนี้ ไม่ลอยทับแผงด้านล่าง */
+.layout-v2 > .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+.col-left, .col-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.col-right {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+}
+.col-right .request-panel { flex: none; }
+.col-right .result-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.col-right .result-body { flex: 1 1 auto; min-height: 220px; overflow: auto; }
+.layout-v2 .team-panel, .layout-v2 .history-panel { grid-column: 1 / -1; }
+
+/* 3) แผง agent ใต้ฉากออฟฟิศ วางแนวนอนเพื่อประหยัดความสูง */
+.col-left .agent-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 20px;
+  align-items: start;
+}
+.col-left .agent-panel > .label,
+.col-left .agent-panel > .agent-hero,
+.col-left .agent-panel > #ag-role,
+.col-left .agent-panel > .model-pick { grid-column: 1; }
+.col-left .agent-panel > h3,
+.col-left .agent-panel > .box { grid-column: 2; }
+.col-left .agent-panel > h3:first-of-type { grid-row: 1; margin-top: 0; }
+.col-left .agent-panel > #ag-task { grid-row: 2; }
+.col-left .agent-panel > h3:nth-of-type(2) { grid-row: 3; }
+.col-left .agent-panel > #ag-last { grid-row: 4 / span 3; max-height: 140px; }
+.col-left .journal-panel .journal { max-height: 320px; overflow: auto; }
+
+/* 4) แท็บ: แยก "ดูงานก่อนหน้า" ออกจากแท็บสร้างงาน */
+.tabs .tab-report {
+  flex: 0 0 auto !important;
+  margin-left: auto;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.tabs .tab-report.is-active { color: var(--ink); text-decoration-thickness: 2px; }
+
+/* 5) ช่องพิมพ์ใหญ่ขึ้นเล็กน้อย และ placeholder อ่านง่ายขึ้น */
+.col-right textarea { min-height: 140px; }
+/* จอเตี้ย (เช่น 1280×800): ย่อช่องพิมพ์และระยะ ให้ผลงานมีที่แสดงมากขึ้น */
+@media (min-width: 1001px) and (max-height: 900px) {
+  .col-right textarea { min-height: 88px; height: 88px; }
+  .col-right .hint { margin: 8px 0; padding: 6px 10px; font-size: 12px; }
+  .col-right .model-line { margin-top: 8px; padding-top: 8px; }
+  .col-right .request-panel h2 { font-size: 18px; }
+}
+textarea::placeholder { color: #8a93b5 !important; }
+
+/* 6) หัวข้อภาษาอังกฤษตัวพิกเซล อ่านง่ายขึ้น */
+.label { font-size: 11px !important; color: #a9b3d6 !important; letter-spacing: .08em; }
+
+/* 7) จอแคบ: ช่องพิมพ์และผลงานขึ้นก่อน แล้วค่อยฉากออฟฟิศ */
+@media (max-width: 1000px) {
+  .layout-v2 { grid-template-columns: minmax(0, 1fr); }
+  .layout-v2 > .split, .col-left, .col-right { display: contents; }
+  .layout-v2 .request-panel { order: 1; }
+  .layout-v2 .result-panel { order: 2; }
+  .layout-v2 .office-panel { order: 3; }
+  .layout-v2 .agent-panel { order: 4; }
+  .layout-v2 .journal-panel { order: 5; }
+  .layout-v2 .team-panel { order: 6; }
+  .layout-v2 .history-panel { order: 7; }
+  .col-right .result-body { max-height: 420px; }
+  .col-left .agent-panel { display: block; }
+}
+@media (max-width: 600px) {
+  .tabs { flex-wrap: wrap; }
+  .tab { white-space: nowrap; }
+  .tabs .tab-report { flex-basis: 100% !important; margin-left: 0; text-align: right; }
+}
