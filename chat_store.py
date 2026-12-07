@@ -1,4 +1,5 @@
 """Chat rooms kept per user in data/chats.json: one team room plus a private chat with each agent.
+A room holds the conversation being continued; the browser keeps all past conversations (see static/solo.html).
 
 File format: {"version": 2, "users": {"<user>": {"<room>": [messages]}}}.
 Also tracks who is waiting for the single shared LLM slot, so the page can show 'รอคิว'.
@@ -21,6 +22,7 @@ AGENT_IDS = [a["id"] for a in AGENTS]
 CHAT_IDS = [TEAM_ID, *AGENT_IDS]
 KEEP_MESSAGES = 200   # saved per room
 HISTORY_TURNS = 20    # messages the model sees as conversation memory
+MAX_RESTORE_CHARS = 20000   # longest single message accepted when the browser restores a conversation
 
 
 class ChatStore:
@@ -87,9 +89,25 @@ class ChatStore:
                     return room[i + 1:]
         return list(room)
 
-    def clear(self, user: str, chat_id: str) -> None:
-        self.rooms(user)[chat_id] = []
+    def replace(self, user: str, chat_id: str, items: list[dict[str, Any]]) -> int:
+        """Make this room hold exactly these finished messages (the conversation the person just opened).
+
+        The browser keeps every conversation; the server room is only the one being continued, so the model's
+        memory is that conversation's history. An empty list starts a new, empty chat. Personal data is hidden
+        again on the way in, like every saved message.
+        """
+        msgs: list[dict[str, Any]] = []
+        for it in items[-KEEP_MESSAGES:]:
+            role = "user" if it.get("role") == "user" else "agent"
+            text, _ = redact(str(it.get("text") or "")[:MAX_RESTORE_CHARS])
+            if not text.strip():
+                continue
+            mid = "".join(ch for ch in str(it.get("id") or "") if ch.isalnum() or ch in "-_")[:40] or uuid.uuid4().hex[:10]
+            msgs.append({"id": mid, "role": role, "agent": chat_id if role == "agent" else None, "text": text,
+                         "time": str(it.get("time") or now_iso())[:40], "status": "done", "job": None})
+        self.rooms(user)[chat_id] = msgs
         self._save()
+        return len(msgs)
 
     def history(self, user: str, chat_id: str) -> list[dict[str, Any]]:
         """Recent finished messages, oldest first, for the model's memory."""

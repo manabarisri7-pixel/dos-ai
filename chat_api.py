@@ -590,13 +590,28 @@ async def post_message(chat_id: str, body: MessageIn, u: dict = Depends(auth.cur
     return {"message": msg, "busy": True, "queued": True}
 
 
-@router.delete("/{chat_id}/messages")
-async def clear_messages(chat_id: str, u: dict = Depends(auth.current_user)) -> dict:
+class RestoreMsg(BaseModel):
+    id: str = Field(default="", max_length=60)
+    role: str = Field(default="agent", max_length=10)
+    text: str = Field(default="")
+    time: str = Field(default="", max_length=40)
+
+
+class RestoreIn(BaseModel):
+    messages: list[RestoreMsg] = Field(default_factory=list, max_length=200)
+
+
+@router.put("/{chat_id}/messages")
+async def restore_messages(chat_id: str, body: RestoreIn, u: dict = Depends(auth.current_user)) -> dict:
+    """Open a conversation: the room now holds exactly these messages (the browser keeps the full list), so the
+    model continues that conversation. An empty list = a new chat. Needed because the free host forgets its data."""
     _check(u, chat_id)
+    if chat_id == TEAM_ID:
+        raise HTTPException(400, "ห้องทีมใช้ฟังก์ชันนี้ไม่ได้")
     if chats.is_busy(u["name"], chat_id):
-        raise HTTPException(409, "กำลังตอบอยู่ ล้างประวัติไม่ได้ตอนนี้")
-    chats.clear(u["name"], chat_id)
-    return {"ok": True}
+        raise HTTPException(409, "กำลังตอบอยู่ รอสักครู่แล้วเปลี่ยนแชท")
+    n = chats.replace(u["name"], chat_id, [m.model_dump() for m in body.messages])
+    return {"ok": True, "count": n}
 
 
 # --- chat attachments (files + links). A failure here never stops the chat.
