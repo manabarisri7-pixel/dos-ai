@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 import auth
 import llm
+import safety_kb
 import team
 import web_search
 from config import CHAT_MAX_TOKENS, WEB_FETCH, WEB_SEARCH
@@ -145,8 +146,9 @@ async def _maybe_web(user: str, chat_id: str, last: str) -> tuple[str, list[dict
             f"({verdict.reason}) ให้บอกผู้ใช้สุภาพว่าค้นเว็บในเรื่องนี้ไม่ได้ "
             "แล้วช่วยเท่าที่ทำได้โดยไม่ต้องค้น ห้ามแต่งแหล่งที่มา\n"
         ), []
+    law_query = web_search.is_safety_law_query(last)  # law / what-is-new safety question: Thai government sites first
     try:
-        results = await web_search.search(verdict.query)
+        results = await (web_search.search_safety(verdict.query) if law_query else web_search.search(verdict.query))
     except Exception as exc:
         web_search.log(user, verdict.query, "allowed", 0, f"error: {exc}")
         chats.mark_running(user, chat_id)
@@ -193,7 +195,8 @@ def _persona(agent: str) -> str:
             "For explanations give examples; for tasks give complete results; use headings, lists and code blocks when helpful. "
             # no made-up links; the real download button is on the card
             "ลิงก์: ห้ามใส่ลิงก์หรือ URL ดาวน์โหลดที่แต่งขึ้นเองในคำตอบ และห้ามเขียนชื่อโดเมนตัวอย่างอย่าง example.com "
-            "ยกเว้นลิงก์แหล่งที่มาที่มาจากผลค้นเว็บที่ระบบให้มาในรอบนี้เท่านั้น"
+            "ยกเว้นลิงก์แหล่งที่มาที่มาจากผลค้นเว็บหรือจากคลังความรู้ความปลอดภัยที่ระบบให้มาในรอบนี้เท่านั้น "
+            + (safety_kb.PERSONA if safety_kb.enabled() else "")
             + _fewshot()
         )
     return (f"คุณคือ {a['name']} ({a['label']}) คาปิบาร่าในทีม Dos AI หน้าที่ของคุณ: {a['role']} "
@@ -353,6 +356,17 @@ def _last_user_text(user: str, chat_id: str) -> str:
     return ""
 
 
+def _previous_user_text(user: str, chat_id: str) -> str:
+    """The user message before the latest one (a short follow-up needs it to find the right knowledge)."""
+    seen = 0
+    for m in reversed(chats.history(user, chat_id)):
+        if m["role"] == "user":
+            seen += 1
+            if seen == 2:
+                return m["text"]
+    return ""
+
+
 def _fast_turn(user: str, chat_id: str, last: str) -> bool:
     """'2-2 =', 'สวัสดี', 'ขอบคุณ' are answered at once: no model, no file search, no sources."""
     if chat_id != "manager":
@@ -392,15 +406,22 @@ async def _dm_turn(user: str, chat_id: str) -> None:
     small = _is_small_talk(chat_id, last)  # chit-chat skips file and web search
     attach_ctx, attach_names, attach_skip_web = ("", [], True) if small else await _attach_context(user, chat_id, last)
     extra, sources = ("", []) if attach_skip_web else await _maybe_web(user, chat_id, last)
-    quick = await _quick_model(chat_id, last, small, attach_ctx, extra)  # None = main model
+    kb_chunks = [] if small else safety_kb.retrieve(last, _previous_user_text(user, chat_id))  # workplace-safety knowledge in the repo
+    kb_ctx = safety_kb.format_context(kb_chunks)
+    if kb_ctx and sources:
+        kb_ctx += safety_kb.COMBINE_NOTE
+    quick = await _quick_model(chat_id, last, small, attach_ctx, extra or kb_ctx)  # None = main model
     convo = _short_transcript(user, chat_id) if quick else _transcript(user, chat_id)
     prompt = f"บทสนทนาที่ผ่านมา:\n{convo}\n\n"
     if attach_ctx:
         prompt += attach_ctx + "\n"
+    if kb_ctx:
+        prompt += kb_ctx + "\n"
     if extra:
         prompt += extra + "\n"
     prompt += "ตอบข้อความล่าสุดของผู้ใช้"
-    allowed = _allowed_links(sources)  # the only outside links an answer may keep: this turn's web results
+    # the only outside links an answer may keep: this turn's web results and the official links in this turn's knowledge chunks
+    allowed = _allowed_links(sources) | safety_kb.allowed_urls(kb_chunks)
     live = {"on_token": _stream_to(user, chat_id, allowed)} if chat_id == "manager" else {}
     opts = dict(max_tokens=min(300, CHAT_MAX_TOKENS) if small else CHAT_MAX_TOKENS, memory=True,
                 think_for=None if small else last, **live)  # smart thinking only for harder questions

@@ -6,6 +6,7 @@ files are never sent. No new listening port is opened.
 """
 from __future__ import annotations
 
+import asyncio
 import html as html_mod
 import ipaddress
 import json
@@ -116,10 +117,32 @@ def bangkok_now() -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S%z")
 
 
+# Workplace-safety / Thai-law questions about what is new: search the web too (only when WEB_SEARCH=on),
+# and prefer Thai government sites. The privacy screen and the query guard still run first.
+_SAFETY_TOPIC = re.compile(
+    r"(จป\b|จป\.|เจ้าหน้าที่ความปลอดภัย|อาชีวอนามัย|คปอ|ความปลอดภัยในการทำงาน|ความปลอดภัยในโรงงาน|"
+    r"ความปลอดภัย(?!\s*(?:ของ|ใน|ด้าน)?\s*(?:ข้อมูล|ไซเบอร์|ระบบ|เครือข่าย|ไอที|คอมพิวเตอร์|อีเมล|รหัส|เว็บ|แอป|บัญชี|ออนไลน์))|"
+    r"กสร\b|สวัสดิการและคุ้มครองแรงงาน|ที่อับอากาศ|ที่สูง|นั่งร้าน|ปั้นจั่น|อัคคีภัย|สารเคมีอันตราย|\bppe\b|\bosh\b|safety)",
+    re.I,
+)
+_LAW_FRESH = re.compile(
+    r"(กฎหมาย|กฎกระทรวง|ประกาศ|ราชกิจจา|พ\.?ร\.?บ|ระเบียบ|ใหม่|ล่าสุด|อัป?เดต|แก้ไข|เปลี่ยนแปลง|มีผลบังคับ|บังคับใช้|ปีนี้|"
+    r"25(?:6[6-9]|7\d)|202[5-9]|\blatest\b|\bnew\b|\bupdate\b|\blaw\b|\bregulation)",
+    re.I,
+)
+_LAW_NEW = re.compile(r"(กฎหมาย|กฎกระทรวง|ประกาศ|พ\.?ร\.?บ)[^\n]{0,24}(ใหม่|ล่าสุด|อัป?เดต|แก้ไข|มีผล)", re.I)
+
+
+def is_safety_law_query(text: str) -> bool:
+    """A safety (จป.) question about law / what is new, or a general 'new Thai law' question."""
+    t = text or ""
+    return bool((_SAFETY_TOPIC.search(t) and _LAW_FRESH.search(t)) or _LAW_NEW.search(t))
+
+
 def should_search(text: str) -> bool:
     if WEB_SEARCH != "on":
         return False
-    return bool(_WEB_TRIGGERS.search(text or ""))
+    return bool(_WEB_TRIGGERS.search(text or "")) or is_safety_law_query(text)
 
 
 def _usernames() -> set[str]:
@@ -651,6 +674,44 @@ async def search(query: str) -> list[dict[str, str]]:
                 LAST_SOURCE = name
                 return results
     return []
+
+
+# Thai government sources preferred for law questions. Only a fixed site: prefix is added; the user part was screened.
+GOV_PREFIXES = ("site:labour.go.th", "site:ratchakitcha.soc.go.th")
+
+
+def _is_gov(url: str) -> bool:
+    host = re.sub(r"^https?://", "", (url or "").lower()).split("/")[0]
+    return host.endswith(".go.th")
+
+
+async def search_safety(query: str, limit: int = 6) -> list[dict[str, str]]:
+    """Law / safety search: two government-site searches and one general search, merged (gov first)."""
+    base = " ".join((query or "").split())
+    if not base:
+        return []
+    short = base[: MAX_QUERY_LEN - 32].rstrip()
+    queries = []
+    for prefix in GOV_PREFIXES:
+        verdict = guard_query(f"{prefix} {short}")  # same guard as every query
+        if verdict.allowed:
+            queries.append(verdict.query)
+    general = guard_query(base)
+    if general.allowed:
+        queries.append(general.query)
+    batches = await asyncio.gather(*(search(q) for q in queries), return_exceptions=True)
+    merged: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for batch in batches:
+        if isinstance(batch, Exception):
+            continue
+        for item in batch:
+            url = (item.get("url") or "").rstrip("/").lower()
+            if url and url not in seen:
+                seen.add(url)
+                merged.append(item)
+    merged.sort(key=lambda it: 0 if _is_gov(it.get("url") or "") else 1)  # stable: keeps search order inside each group
+    return merged[:limit]
 
 
 class _TextExtractor(HTMLParser):

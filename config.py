@@ -59,6 +59,9 @@ WEB_FETCH = os.getenv("WEB_FETCH", "off").strip().lower()       # on | off; one 
 if WEB_FETCH not in ("on", "off"):
     WEB_FETCH = "off"
 WEB_SEARCH_DAILY_LIMIT = int(os.getenv("WEB_SEARCH_DAILY_LIMIT", "50"))
+SAFETY_KB = os.getenv("SAFETY_KB", "on").strip().lower()          # on | off; workplace-safety (จป.) knowledge in knowledge/*.md
+if SAFETY_KB not in ("on", "off"):
+    SAFETY_KB = "on"
 
 # Team pipeline (see team.py): how much of each answer the team reads, and whether to run one fix round
 TEAM_SECTION_CHARS = int(os.getenv("TEAM_SECTION_CHARS", "2500"))  # most characters kept from one agent's answer

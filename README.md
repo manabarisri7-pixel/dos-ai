@@ -41,9 +41,16 @@ A login-protected Thai/English AI chat assistant with file attachments and a fai
 | Text model | `LLM_BACKEND` (`ollama` / `openai`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `OLLAMA_URL`, `LLM_TIMEOUT` |
 | Admin / accounts | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SIGNUP` (off), `MAX_USERS` |
 | Limits | `RATE_LIMIT_PER_MIN`, `CHAT_RATE_PER_MIN`, `LOGIN_RATE_PER_MIN`, `DAILY_MESSAGE_LIMIT`, `MAX_UPLOAD_MB`, `MAX_BODY_KB` |
-| Optional features | `IMAGE_GEN` (off; needs ComfyUI), `WEB_SEARCH` / `WEB_FETCH` (off), OCR for scanned PDFs/photos (off: no OCR module is shipped) |
+| Optional features | `IMAGE_GEN` (off; needs ComfyUI), `WEB_SEARCH` / `WEB_FETCH` (off), `SAFETY_KB` (on), OCR for scanned PDFs/photos (off: no OCR module is shipped) |
 | Cookies / proxy | `COOKIE_SECURE` (`auto`), `TRUST_PROXY` |
 | Storage | `DATA_DIR`, `PORT` |
+
+## Workplace-safety (จป.) knowledge
+
+- `knowledge/*.md` holds Thai workplace-safety law summaries (OSH Act 2554, จป. decree 2565, key กฎกระทรวง, 2565–2569 changes) with sources and years. Public official-law facts only: never add company or employee data (the repo is public).
+- `safety_kb.py` finds the best sections with character n-gram scoring (no extra package, no external API) and adds them to the prompt. `SAFETY_KB=off` turns it off.
+- With `WEB_SEARCH=on`, safety/law questions about what is new (กฎหมาย, ใหม่, ล่าสุด, ประกาศ ...) also search the web, Thai government sites first (labour.go.th, ratchakitcha.soc.go.th). The same privacy screen runs first.
+- To update the knowledge: edit the `.md` files (one `## section` per topic, a `แหล่ง:` line with source + year), commit, and Render redeploys. Test: `python tests/safety_kb_test.py`.
 
 ## Public-safety notes
 
