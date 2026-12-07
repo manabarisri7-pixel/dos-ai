@@ -26,6 +26,34 @@ LLM_MODEL = (os.getenv("LLM_MODEL") or os.getenv("OLLAMA_MODEL")
 OLLAMA_MODEL = LLM_MODEL            # name kept: the rest of the code calls the configured model this
 LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "120"))
 
+# OpenAI-compatible fallbacks after the primary model hits 429/502/503/504, a timeout, or a connection error.
+# Verified against GET https://openrouter.ai/api/v1/models on 2026-12-07 (ids ending in :free).
+# Llama / Qwen / DeepSeek / Mistral free variants were not in the catalog that day.
+# Defaults apply only when talking to OpenRouter and LLM_FALLBACK_MODELS is unset.
+# Set LLM_FALLBACK_MODELS= (empty) to disable, or a comma-separated list of model ids.
+DEFAULT_OPENROUTER_FALLBACK_MODELS = (
+    "google/gemma-4-31b-it:free,"
+    "nvidia/nemotron-3-ultra-550b-a55b:free,"
+    "google/gemma-4-26b-a4b-it:free"
+)
+
+
+def _parse_model_list(value: str) -> list[str]:
+    seen: list[str] = []
+    for part in value.split(","):
+        name = part.strip()
+        if name and name not in seen:
+            seen.append(name)
+    return seen
+
+
+if "LLM_FALLBACK_MODELS" in os.environ:
+    LLM_FALLBACK_MODELS = _parse_model_list(os.environ.get("LLM_FALLBACK_MODELS") or "")
+elif "openrouter.ai" in LLM_BASE_URL.lower():
+    LLM_FALLBACK_MODELS = _parse_model_list(DEFAULT_OPENROUTER_FALLBACK_MODELS)
+else:
+    LLM_FALLBACK_MODELS = []
+
 # Image model (ComfyUI, optional). IMAGE_GEN=off (default): the image feature is disabled and nothing calls ComfyUI.
 IMAGE_GEN = os.getenv("IMAGE_GEN", "off").strip().lower() == "on"
 COMFY_URL = os.getenv("COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
@@ -62,6 +90,9 @@ WEB_SEARCH_DAILY_LIMIT = int(os.getenv("WEB_SEARCH_DAILY_LIMIT", "50"))
 SAFETY_KB = os.getenv("SAFETY_KB", "on").strip().lower()          # on | off; workplace-safety (จป.) knowledge in knowledge/*.md
 if SAFETY_KB not in ("on", "off"):
     SAFETY_KB = "on"
+ENVI_KB = os.getenv("ENVI_KB", "on").strip().lower()              # on | off; factory environment (สิ่งแวดล้อม/Envi) knowledge in knowledge/envi_*.md
+if ENVI_KB not in ("on", "off"):
+    ENVI_KB = "on"
 
 # Team pipeline (see team.py): how much of each answer the team reads, and whether to run one fix round
 TEAM_SECTION_CHARS = int(os.getenv("TEAM_SECTION_CHARS", "2500"))  # most characters kept from one agent's answer

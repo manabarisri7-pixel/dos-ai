@@ -1,9 +1,13 @@
-"""Workplace-safety (จป./OSH) knowledge base kept in the repo: knowledge/*.md.
+"""Workplace-safety (จป./OSH) and factory-environment (สิ่งแวดล้อม/Envi) knowledge base kept in the repo: knowledge/*.md.
+
+Two domains share one retrieval engine: files named safety_*.md (domain "safety") and envi_*.md (domain "envi").
+A question is routed to the domain(s) it is about, so an environment question never pulls safety chunks and the
+other way round; IT / unrelated questions get nothing.
 
 No external service and no extra package: each markdown section is a chunk, and chunks are found with
 character n-gram BM25 scoring (works for Thai, which has no spaces between words).
 The knowledge files are public official-law summaries only: never put company or employee data in them.
-Switch off with SAFETY_KB=off.
+Switch the domains off with SAFETY_KB=off / ENVI_KB=off (both default on).
 """
 from __future__ import annotations
 
@@ -13,7 +17,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from config import SAFETY_KB
+from config import ENVI_KB, SAFETY_KB
 
 KB_DIR = Path(__file__).resolve().parent / "knowledge"
 MAX_CHUNK_CHARS = 1500          # bigger sections are split on blank lines / bullets
@@ -40,6 +44,39 @@ _TOPIC_WEAK = re.compile(
     r"ความปลอดภัย(?!\s*(?:ของ|ใน|ด้าน)?\s*(?:ข้อมูล|ไซเบอร์|ระบบ|เครือข่าย|ไอที|คอมพิวเตอร์|อีเมล|รหัส|เว็บ|แอป|บัญชี|ออนไลน์|อินเทอร์เน็ต))"
     r"|กฎกระทรวง|ลูกจ้าง|นายจ้าง|ราชกิจจา",
     re.I,
+)
+
+# Factory-environment domain. Strong = clearly environmental law/practice. Weak words (โรงงาน, ขยะ, ของเสีย) only count
+# when no domain matched strongly; plain IT words ("environment variable", "ระบบ wifi") match nothing.
+_ENVI_STRONG = re.compile(
+    r"(สิ่งแวดล้อม|มลพิษ|มลภาวะ|น้ำทิ้ง|น้ำเสีย|บำบัด(?:น้ำ|มลพิษ|ของเสีย)|กากอุตสาหกรรม|กากของเสีย|ของเสียอันตราย|วัสดุที่ไม่ใช้แล้ว|สิ่งปฏิกูล|"
+    r"\b(?:eia|ehia|iee|bod|cod|tds|prtr|envi|diw|pcd|onep|tgo|ghg|e-?manifest|i-?industry)\b|ปล่อง(?:ระบาย)?|เขม่า|ฝุ่นละออง|ฝุ่นควัน|pm\s?2\.?5|"
+    r"ก๊าซเรือนกระจก|คาร์บอน|carbon|โลกร้อน|ภูมิอากาศ|อากาศสะอาด|iso\s?14001|รว\.?\s?[123]\b|กอ\.?\s?[12]\b|"
+    r"ผู้จัดการสิ่งแวดล้อม|ผู้ควบคุมระบบ|ผู้ปฏิบัติงานประจำระบบ|บุคลากรด้านสิ่งแวดล้อม|พ\.?ร\.?บ\.?\s*โรงงาน|พระราชบัญญัติโรงงาน|โรงงานจำพวก|จำพวก\s?[123]|ร\.?ง\.?\s?4|"
+    r"วัตถุอันตราย|ฟอกย้อม|ย้อมสี|สีย้อม|เศษผ้า|ระดับเสียง(?:รบกวน)?|ความสั่นสะเทือน|กรมโรงงาน|กรมควบคุมมลพิษ|สำนักงานนโยบายและแผนทรัพยากร|"
+    r"คชก|ทส\.?\s?[12]\b|ประเมินผลกระทบ|ผลกระทบสิ่งแวดล้อม)",
+    re.I,
+)
+_ENVI_WEAK = re.compile(r"โรงงาน|ขยะ|ของเสีย|กฎกระทรวง|ราชกิจจา|ประกาศกระทรวง", re.I)
+
+_SYNONYMS_ENVI = (
+    (re.compile(r"น้ำทิ้ง|น้ำเสีย|\bbod\b|\bcod\b|\btds\b|บำบัดน้ำ", re.I), "มาตรฐานควบคุมการระบายน้ำทิ้งจากโรงงาน พ.ศ. 2560 BOD COD ค่ามาตรฐาน"),
+    (re.compile(r"กาก|ของเสีย|ขยะ|วัสดุที่ไม่ใช้แล้ว|สิ่งปฏิกูล|manifest|กอ\.?\s?[12]\b|i-?industry", re.I),
+     "กากอุตสาหกรรม สิ่งปฏิกูลหรือวัสดุที่ไม่ใช้แล้ว พ.ศ. 2566 กอ.1 กอ.2 ขออนุญาต นำออกนอกโรงงาน"),
+    (re.compile(r"รหัสกาก|รหัส\s?\d|เศษผ้า|เศษด้าย"), "รหัสกากอุตสาหกรรม 6 หลัก HA HM สิ่งทอ เศษผ้า 04 02"),
+    (re.compile(r"\beia\b|\behia\b|\biee\b|ประเมินผลกระทบ", re.I), "EIA IEE EHIA รายงานการประเมินผลกระทบสิ่งแวดล้อม คืออะไร ต่างกันอย่างไร"),
+    (re.compile(r"ปล่อง|เขม่า|ควัน|ฝุ่น|อากาศ|หม้อน้ำ"), "มาตรฐานอากาศที่ระบายออกจากโรงงาน ปล่อง ฝุ่น"),
+    (re.compile(r"ระดับเสียง|เสียงรบกวน|สั่นสะเทือน"), "เสียงและความสั่นสะเทือน สิ่งแวดล้อม ระดับเสียง"),
+    (re.compile(r"โลกร้อน|เรือนกระจก|คาร์บอน|carbon|\bghg\b|\btgo\b|ภูมิอากาศ", re.I), "ก๊าซเรือนกระจก คาร์บอนฟุตพริ้นท์ TGO พ.ร.บ.การเปลี่ยนแปลงสภาพภูมิอากาศ"),
+    (re.compile(r"รว\.?\s?[123]\b|รายงานมลพิษ|รายงานสารมลพิษ"), "รายงาน รว.1 รว.2 รว.3 ชนิดและปริมาณสารมลพิษที่ระบายออกจากโรงงาน"),
+    (re.compile(r"ผู้ควบคุม|ผู้จัดการสิ่งแวดล้อม|บุคลากร|ผู้ปฏิบัติงานประจำ"), "บุคลากรสิ่งแวดล้อมประจำโรงงาน ผู้จัดการ ผู้ควบคุมระบบ ผู้ปฏิบัติงานประจำระบบ"),
+    (re.compile(r"วัตถุอันตราย|สีย้อม"), "พ.ร.บ.วัตถุอันตราย พ.ศ. 2535 ใบอนุญาต ชนิดที่ 1 2 3 4"),
+    (re.compile(r"จำพวก|ร\.?ง\.?\s?4|ตัดเย็บ|เสื้อผ้า|ฟอกย้อม|สิ่งทอ"), "จำพวกโรงงาน 1 2 3 เสื้อผ้า ฟอกย้อม สิ่งทอ พ.ร.บ.โรงงาน"),
+    (re.compile(r"iso\s?14001", re.I), "ISO 14001 ระบบการจัดการสิ่งแวดล้อม EMS"),
+    (re.compile(r"prtr", re.I), "PRTR การรายงานการปลดปล่อยและเคลื่อนย้ายสารมลพิษ"),
+    (re.compile(r"อากาศสะอาด"), "พ.ร.บ.บริหารจัดการเพื่ออากาศสะอาด Clean Air Act"),
+    (re.compile(r"โทษ|ค่าปรับ|ผิดกฎหมาย|จำคุก"), "บทกำหนดโทษ ยังไม่ยืนยัน ตรวจต้นฉบับ"),
+    (re.compile(r"ใหม่|ล่าสุด|อัปเดต|อัพเดต|แก้ไข|เปลี่ยน|มีผลบังคับ|บังคับใช้|ปีนี้"), "ไทม์ไลน์ความเปลี่ยนแปลงที่ควรรู้ 2566–2569 สถานะ"),
 )
 
 # Short words people use -> the words the law texts use (appended to the query before scoring)
@@ -83,6 +120,7 @@ class Chunk:
     grams: Counter = field(default_factory=Counter, repr=False)
     tgrams: Counter = field(default_factory=Counter, repr=False)
     length: int = 0
+    domain: str = "safety"
 
 
 _CHUNKS: list[Chunk] = []
@@ -91,8 +129,17 @@ _AVG = 1.0
 _LOADED = False
 
 
+DOMAINS = ("safety", "envi")
+
+
+def domain_enabled(domain: str) -> bool:
+    """Read at call time, so tests and admins can flip SAFETY_KB / ENVI_KB without a reload."""
+    return (SAFETY_KB if domain == "safety" else ENVI_KB) == "on"
+
+
 def enabled() -> bool:
-    return SAFETY_KB == "on"
+    """True when at least one knowledge domain is on (SAFETY_KB=on keeps its old meaning for the safety domain)."""
+    return any(domain_enabled(d) for d in DOMAINS)
 
 
 def _split(body: str) -> list[str]:
@@ -120,6 +167,7 @@ def load(kb_dir: Path | None = None) -> int:
             raw = path.read_text(encoding="utf-8")
         except OSError:
             continue
+        domain = "envi" if path.name.startswith("envi_") else "safety"
         for block in re.split(r"(?m)^## ", raw)[1:]:
             title, _, body = block.partition("\n")
             title = title.strip()
@@ -129,7 +177,7 @@ def load(kb_dir: Path | None = None) -> int:
                     source = line[len("แหล่ง:"):].strip()
                     break
             for part in _split(body.strip()):
-                c = Chunk(title=title, source=source, text=part.strip(),
+                c = Chunk(title=title, source=source, text=part.strip(), domain=domain,
                           urls=tuple(dict.fromkeys(u.rstrip(".,;") for u in _URL.findall(part))))
                 c.grams = _grams(c.title + " " + c.text)
                 c.tgrams = _grams(c.title)
@@ -151,20 +199,47 @@ def is_safety_topic(text: str) -> bool:
     return bool(_TOPIC_STRONG.search(t) or _TOPIC_WEAK.search(t))
 
 
-def _expand(query: str) -> str:
-    extra = [add for rx, add in _SYNONYMS if rx.search(query)]
+def is_envi_topic(text: str) -> bool:
+    t = text or ""
+    return bool(_ENVI_STRONG.search(t) or _ENVI_WEAK.search(t))
+
+
+def topics(text: str) -> tuple[str, ...]:
+    """Which knowledge domains a question is about (only domains that are switched on).
+
+    A domain that matches strongly wins over a domain that only matches a weak word ("กฎกระทรวง" in an
+    environment question must not pull in the safety knowledge). With no strong match, every weak match counts."""
+    t = text or ""
+    strong = [d for d, rx in (("safety", _TOPIC_STRONG), ("envi", _ENVI_STRONG)) if rx.search(t)]
+    if strong:
+        found = strong
+    else:
+        found = [d for d, rx in (("safety", _TOPIC_WEAK), ("envi", _ENVI_WEAK)) if rx.search(t)]
+    return tuple(d for d in found if domain_enabled(d))
+
+
+def _expand(query: str, domains: tuple[str, ...] = ("safety",)) -> str:
+    extra: list[str] = []
+    if "safety" in domains:
+        extra += [add for rx, add in _SYNONYMS if rx.search(query)]
+    if "envi" in domains:
+        extra += [add for rx, add in _SYNONYMS_ENVI if rx.search(query)]
     return query + " " + " ".join(extra) if extra else query
 
 
-def search(query: str, k: int = TOP_K) -> list[tuple[float, Chunk]]:
-    """BM25 over character 2/3-grams; the title counts double. Returns [(score, chunk)] best first."""
+def search(query: str, k: int = TOP_K, domains: tuple[str, ...] | None = None) -> list[tuple[float, Chunk]]:
+    """BM25 over character 2/3-grams; the title counts double. Returns [(score, chunk)] best first.
+    domains limits the search to those knowledge domains (default: the domains the query itself is about, else all)."""
     _ensure()
     if not _CHUNKS or not (query or "").strip():
         return []
-    q = _grams(_expand(query))
+    doms = tuple(domains) if domains else (topics(query) or DOMAINS)
+    q = _grams(_expand(query, doms))
     n = len(_CHUNKS)
     scored: list[tuple[float, Chunk]] = []
     for c in _CHUNKS:
+        if c.domain not in doms:
+            continue
         s = 0.0
         norm = 1.2 * (0.25 + 0.75 * c.length / _AVG)
         for g, qtf in q.items():
@@ -181,17 +256,19 @@ def search(query: str, k: int = TOP_K) -> list[tuple[float, Chunk]]:
 
 
 def retrieve(text: str, prev: str = "", k: int = TOP_K, max_chars: int = MAX_CONTEXT_CHARS) -> list[Chunk]:
-    """Chunks to inject for this turn. A short follow-up ("แล้วคปอ.ล่ะ") borrows the earlier safety question."""
+    """Chunks to inject for this turn. A short follow-up ("แล้วคปอ.ล่ะ") borrows the earlier topical question."""
     if not enabled():
         return []
     query = text
-    topical = is_safety_topic(text)
-    if prev and len(text.strip()) <= 40 and is_safety_topic(prev):
-        query, topical = f"{prev} {text}", True
-    if not topical:
+    doms = topics(text)
+    if not doms and prev and len(text.strip()) <= 40:
+        doms = topics(prev)
+        if doms:
+            query = f"{prev} {text}"
+    if not doms:
         return []
     out, used = [], 0
-    for _score, c in search(query, k):
+    for _score, c in search(query, k, doms):
         size = len(c.text) + len(c.title) + 40
         if out and used + size > max_chars:
             continue
@@ -206,15 +283,26 @@ def allowed_urls(chunks: list[Chunk]) -> frozenset[str]:
     return frozenset(_norm_link(u) for c in chunks for u in c.urls)
 
 
+_HEAD_SAFETY = "คลังความรู้ความปลอดภัยในการทำงาน (สรุปจากกฎหมายไทย ตรวจล่าสุดธันวาคม 2569) ใช้เป็นข้อมูลอ้างอิงตอบคำถามต่อไปนี้"
+_HEAD_ENVI = "คลังความรู้สิ่งแวดล้อมโรงงาน (สรุปจากกฎหมายและประกาศทางการของไทย ตรวจล่าสุดธันวาคม 2569) ใช้เป็นข้อมูลอ้างอิงตอบคำถามต่อไปนี้"
+_HEAD_BOTH = "คลังความรู้ความปลอดภัยในการทำงานและสิ่งแวดล้อมโรงงาน (สรุปจากกฎหมายไทย ตรวจล่าสุดธันวาคม 2569) ใช้เป็นข้อมูลอ้างอิงตอบคำถามต่อไปนี้"
+_TAIL_SAFETY = "ปิดท้ายสั้น ๆ ว่ากฎหมายอาจเปลี่ยนได้ ควรตรวจราชกิจจานุเบกษาหรือ กสร. อีกครั้ง และนี่ไม่ใช่คำปรึกษาทางกฎหมาย"
+_TAIL_ENVI = ("ปิดท้ายสั้น ๆ ว่ากฎหมายอาจเปลี่ยนได้ ควรตรวจราชกิจจานุเบกษา กรมโรงงานอุตสาหกรรม (diw.go.th) กรมควบคุมมลพิษ (pcd.go.th) "
+              "หรือ สผ. (onep.go.th) อีกครั้ง และนี่ไม่ใช่คำปรึกษาทางกฎหมาย")
+
+
 def format_context(chunks: list[Chunk]) -> str:
     if not chunks:
         return ""
+    doms = {c.domain for c in chunks}
+    head = _HEAD_BOTH if len(doms) > 1 else (_HEAD_ENVI if doms == {"envi"} else _HEAD_SAFETY)
+    tail = _TAIL_SAFETY if doms == {"safety"} else (_TAIL_ENVI if doms == {"envi"} else _TAIL_SAFETY + " (เรื่องสิ่งแวดล้อมให้ตรวจ กรอ./คพ./สผ. ด้วย)")
     lines = [
-        "คลังความรู้ความปลอดภัยในการทำงาน (สรุปจากกฎหมายไทย ตรวจล่าสุดธันวาคม 2569) ใช้เป็นข้อมูลอ้างอิงตอบคำถามต่อไปนี้",
+        head,
         "กติกาการตอบ: ตอบจากข้อมูลนี้เป็นหลัก ระบุชื่อกฎหมาย/ประกาศและปี พ.ศ. ที่ใช้ และใส่ลิงก์ทางการเฉพาะที่ปรากฏในข้อมูลนี้ "
         "ข้อความที่ติดป้าย (ยังไม่ยืนยัน) ให้บอกผู้ใช้ว่ายังไม่ยืนยัน ห้ามแต่งตัวเลข มาตรา หรือวันที่เพิ่ม "
         "ถ้าข้อมูลที่ให้ไม่พอตอบ ให้บอกตรง ๆ ว่ายังไม่มีข้อมูลยืนยัน "
-        "ปิดท้ายสั้น ๆ ว่ากฎหมายอาจเปลี่ยนได้ ควรตรวจราชกิจจานุเบกษาหรือ กสร. อีกครั้ง และนี่ไม่ใช่คำปรึกษาทางกฎหมาย",
+        + tail,
     ]
     for i, c in enumerate(chunks, 1):
         lines.append(f"[{i}] {c.title}")
@@ -223,7 +311,7 @@ def format_context(chunks: list[Chunk]) -> str:
 
 
 COMBINE_NOTE = (
-    "หมายเหตุ: มีทั้งคลังความรู้ในระบบและผลค้นเว็บ ให้เทียบกัน ถ้าขัดกันให้ยึดแหล่งทางการ (ราชกิจจานุเบกษา/กสร./กฤษฎีกา) "
+    "หมายเหตุ: มีทั้งคลังความรู้ในระบบและผลค้นเว็บ ให้เทียบกัน ถ้าขัดกันให้ยึดแหล่งทางการ (ราชกิจจานุเบกษา/กสร./กฤษฎีกา/กรอ./คพ./สผ.) "
     "ที่ใหม่กว่า และบอกผู้ใช้ว่ามีความต่างและควรตรวจต้นฉบับ ผลค้นจากเว็บของบริษัทอบรมหรือบล็อกถือเป็นแหล่งรอง ให้บอกว่าเป็นแหล่งรอง\n"
 )
 
@@ -233,3 +321,17 @@ PERSONA = (
     "อ้างชื่อกฎหมายและปี ห้ามแต่งตัวเลขหรือมาตรา ถ้าไม่แน่ใจให้บอกว่ายังไม่ยืนยัน แนะนำให้ตรวจราชกิจจานุเบกษา (ratchakitcha.soc.go.th) "
     "หรือ กสร. (osh.labour.go.th) เพื่อดูฉบับล่าสุด และระบุว่าไม่ใช่คำปรึกษาทางกฎหมาย "
 )
+
+ENVI_PERSONA = (
+    "นอกจากนี้ คุณเป็นผู้ช่วยด้านสิ่งแวดล้อมโรงงาน (Envi) สำหรับเจ้าหน้าที่สิ่งแวดล้อมโรงงานผลิตเสื้อผ้า/สิ่งทอ: "
+    "ตอบเรื่อง พ.ร.บ.ส่งเสริมและรักษาคุณภาพสิ่งแวดล้อม EIA/IEE/EHIA พ.ร.บ.โรงงาน มาตรฐานน้ำทิ้งและอากาศ กากอุตสาหกรรมและ กอ.1/กอ.2 "
+    "บุคลากรสิ่งแวดล้อมประจำโรงงาน รายงาน รว.1–3 วัตถุอันตราย PRTR ก๊าซเรือนกระจกและ ISO 14001 จากคลังความรู้ที่ระบบให้ในรอบนั้น "
+    "อ้างชื่อกฎหมายและปี ห้ามแต่งตัวเลข ค่ามาตรฐาน มาตรา หรือวันที่ ถ้าไม่แน่ใจหรือข้อความติดป้าย (ยังไม่ยืนยัน) ให้บอกว่ายังไม่ยืนยัน "
+    "แนะนำให้ตรวจราชกิจจานุเบกษา (ratchakitcha.soc.go.th) กรมโรงงานอุตสาหกรรม (diw.go.th) กรมควบคุมมลพิษ (pcd.go.th) หรือ สผ. (onep.go.th) "
+    "เพื่อดูฉบับล่าสุด ไม่ตัดสินว่าโรงงานใดผ่านหรือไม่ผ่านกฎหมาย และระบุว่าไม่ใช่คำปรึกษาทางกฎหมาย "
+)
+
+
+def persona() -> str:
+    """System-prompt addition for the knowledge domains that are switched on (SAFETY_KB / ENVI_KB)."""
+    return (PERSONA if domain_enabled("safety") else "") + (ENVI_PERSONA if domain_enabled("envi") else "")

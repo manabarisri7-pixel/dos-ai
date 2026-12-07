@@ -146,9 +146,14 @@ async def _maybe_web(user: str, chat_id: str, last: str) -> tuple[str, list[dict
             f"({verdict.reason}) ให้บอกผู้ใช้สุภาพว่าค้นเว็บในเรื่องนี้ไม่ได้ "
             "แล้วช่วยเท่าที่ทำได้โดยไม่ต้องค้น ห้ามแต่งแหล่งที่มา\n"
         ), []
-    law_query = web_search.is_safety_law_query(last)  # law / what-is-new safety question: Thai government sites first
+    law_topic = web_search.law_topic(last)  # law / what-is-new safety or environment question: Thai government sites first
     try:
-        results = await (web_search.search_safety(verdict.query) if law_query else web_search.search(verdict.query))
+        if law_topic == "safety":
+            results = await web_search.search_safety(verdict.query)
+        elif law_topic:
+            results = await web_search.search_safety(verdict.query, topic=law_topic)
+        else:
+            results = await web_search.search(verdict.query)
     except Exception as exc:
         web_search.log(user, verdict.query, "allowed", 0, f"error: {exc}")
         chats.mark_running(user, chat_id)
@@ -195,8 +200,8 @@ def _persona(agent: str) -> str:
             "For explanations give examples; for tasks give complete results; use headings, lists and code blocks when helpful. "
             # no made-up links; the real download button is on the card
             "ลิงก์: ห้ามใส่ลิงก์หรือ URL ดาวน์โหลดที่แต่งขึ้นเองในคำตอบ และห้ามเขียนชื่อโดเมนตัวอย่างอย่าง example.com "
-            "ยกเว้นลิงก์แหล่งที่มาที่มาจากผลค้นเว็บหรือจากคลังความรู้ความปลอดภัยที่ระบบให้มาในรอบนี้เท่านั้น "
-            + (safety_kb.PERSONA if safety_kb.enabled() else "")
+            "ยกเว้นลิงก์แหล่งที่มาที่มาจากผลค้นเว็บหรือจากคลังความรู้ความปลอดภัยหรือสิ่งแวดล้อมที่ระบบให้มาในรอบนี้เท่านั้น "
+            + safety_kb.persona()
             + _fewshot()
         )
     return (f"คุณคือ {a['name']} ({a['label']}) คาปิบาร่าในทีม Dos AI หน้าที่ของคุณ: {a['role']} "

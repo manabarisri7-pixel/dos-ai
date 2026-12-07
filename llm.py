@@ -19,8 +19,10 @@ from typing import Any
 import httpx
 from fastapi import HTTPException
 
-from config import (LLM_API_KEY, LLM_BACKEND, LLM_BASE_URL, LLM_KEEP_ALIVE, LLM_NUM_CTX, LLM_TIMEOUT, OLLAMA_MODEL,
-                    OLLAMA_URL, THINK_MAX_TOKENS, THINK_MODE)
+from email.utils import parsedate_to_datetime
+
+from config import (LLM_API_KEY, LLM_BACKEND, LLM_BASE_URL, LLM_FALLBACK_MODELS, LLM_KEEP_ALIVE, LLM_NUM_CTX,
+                    LLM_TIMEOUT, OLLAMA_MODEL, OLLAMA_URL, THINK_MAX_TOKENS, THINK_MODE)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -117,9 +119,70 @@ def _openai_error(status: int, text: str) -> RuntimeError:
     return RuntimeError(f"LLM API ตอบกลับผิดปกติ ({status}): {text[:200]}")   # never includes the key
 
 
-async def _post_openai(payload: dict[str, Any]) -> dict[str, Any]:
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT, transport=TRANSPORT) as client:
-        resp = await client.post(f"{LLM_BASE_URL}/chat/completions", json=_openai_body(payload, False), headers=_openai_headers())
+RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
+MAX_RETRY_WAIT = 8.0
+PRIMARY_RETRIES = 2   # two retries of the configured model (three attempts in total)
+FALLBACK_RETRIES = 1  # one retry of each fallback model
+BUSY_MSG = "ตอนนี้โมเดล AI ฟรีมีผู้ใช้งานมาก กรุณารอสักครู่แล้วลองส่งใหม่ค่ะ"
+_TRANSIENT_EXC = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+
+
+class LLMUnavailable(RuntimeError):
+    """Every model failed with a transient error. str() is a user-safe Thai message (no provider JSON)."""
+
+    def __init__(self, detail: str = "") -> None:
+        super().__init__(BUSY_MSG)
+        self.detail = detail
+
+
+class _Transient(Exception):
+    """A rate-limit, gateway, timeout or connection failure that may be retried or fallen back."""
+
+    def __init__(self, reason: str, retry_after: float | None = None, tokens_sent: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.retry_after = retry_after
+        self.tokens_sent = tokens_sent
+
+
+def _retry_wait_seconds(retry_after_header: str | None, attempt: int) -> float:
+    """Backoff for this retry. Honor Retry-After when present, but never wait more than MAX_RETRY_WAIT."""
+    wait = 0.5 * (2 ** max(0, attempt))
+    raw = (retry_after_header or "").strip()
+    if raw:
+        parsed: float | None = None
+        try:
+            parsed = float(raw)
+        except ValueError:
+            try:
+                parsed = max(0.0, parsedate_to_datetime(raw).timestamp() - time.time())
+            except Exception:
+                parsed = None
+        if parsed is not None:
+            wait = parsed
+    return min(max(wait, 0.0), MAX_RETRY_WAIT)
+
+
+def _model_chain(primary: str) -> list[str]:
+    """Primary model first, then unique fallbacks (the primary is not repeated)."""
+    chain = [primary]
+    for name in LLM_FALLBACK_MODELS:
+        if name and name not in chain:
+            chain.append(name)
+    return chain
+
+
+async def _post_openai_once(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        async with httpx.AsyncClient(timeout=LLM_TIMEOUT, transport=TRANSPORT) as client:
+            resp = await client.post(f"{LLM_BASE_URL}/chat/completions", json=_openai_body(payload, False),
+                                     headers=_openai_headers())
+    except _TRANSIENT_EXC as exc:
+        raise _Transient(f"{type(exc).__name__}: {exc}") from exc
+    if resp.status_code in RETRYABLE_STATUS:
+        header = resp.headers.get("Retry-After") or resp.headers.get("retry-after")
+        raise _Transient(f"HTTP {resp.status_code}: {(resp.text or '')[:200]}",
+                         retry_after=_retry_wait_seconds(header, 0) if (header or "").strip() else None)
     if resp.status_code != 200:
         raise _openai_error(resp.status_code, resp.text)
     data = resp.json()
@@ -128,38 +191,96 @@ async def _post_openai(payload: dict[str, Any]) -> dict[str, Any]:
     usage = data.get("usage") or {}
     return {"message": {"role": "assistant", "content": msg.get("content") or "",
                         "thinking": msg.get("reasoning_content") or msg.get("reasoning") or ""},
-            "eval_count": usage.get("completion_tokens")}
+            "eval_count": usage.get("completion_tokens"), "model": payload.get("model")}
+
+
+async def _stream_openai_once(payload: dict[str, Any], on_token: Any) -> dict[str, Any]:
+    content: list[str] = []
+    thinking = 0
+    try:
+        async with httpx.AsyncClient(timeout=LLM_TIMEOUT, transport=TRANSPORT) as client:
+            async with client.stream("POST", f"{LLM_BASE_URL}/chat/completions", json=_openai_body(payload, True),
+                                     headers=_openai_headers()) as resp:
+                if resp.status_code in RETRYABLE_STATUS:
+                    body = (await resp.aread()).decode("utf-8", "replace")
+                    header = resp.headers.get("Retry-After") or resp.headers.get("retry-after")
+                    raise _Transient(f"HTTP {resp.status_code}: {body[:200]}",
+                                     retry_after=_retry_wait_seconds(header, 0) if (header or "").strip() else None)
+                if resp.status_code != 200:
+                    raise _openai_error(resp.status_code, (await resp.aread()).decode("utf-8", "replace"))
+                async for line in resp.aiter_lines():
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if chunk == "[DONE]":
+                        break
+                    d = json.loads(chunk)
+                    if d.get("error"):
+                        err = str(d["error"])
+                        # A mid-stream provider error is only retryable if no answer tokens were shown.
+                        low = err.lower()
+                        if any(code in low for code in ("429", "502", "503", "504", "rate-limited", "rate_limited", "rate limit")):
+                            raise _Transient(f"stream error: {err[:200]}", tokens_sent=bool(content))
+                        raise RuntimeError(f"LLM API: {err[:200]}")
+                    delta = ((d.get("choices") or [{}])[0].get("delta")) or {}
+                    if delta.get("reasoning_content") or delta.get("reasoning"):
+                        thinking += len(delta.get("reasoning_content") or delta.get("reasoning") or "")
+                        if not content:
+                            _emit(on_token, "", "thinking")
+                    if delta.get("content"):
+                        content.append(delta["content"])
+                        _emit(on_token, clean_reply("".join(content)), "writing")
+    except _Transient:
+        raise
+    except _TRANSIENT_EXC as exc:
+        raise _Transient(f"{type(exc).__name__}: {exc}", tokens_sent=bool(content)) from exc
+    if not content:
+        raise RuntimeError("LLM API stream ended without text")
+    return {"message": {"role": "assistant", "content": "".join(content), "thinking": "x" * thinking},
+            "eval_count": None, "model": payload.get("model")}
+
+
+async def _openai_with_fallback(payload: dict[str, Any], *, stream: bool, on_token: Any = None) -> dict[str, Any]:
+    """Retry the same model, then try LLM_FALLBACK_MODELS. Streaming only switches models before tokens are sent."""
+    requested = str(payload.get("model") or "")
+    errors: list[str] = []
+    for index, model in enumerate(_model_chain(requested)):
+        retries = PRIMARY_RETRIES if index == 0 else FALLBACK_RETRIES
+        attempt_payload = {**payload, "model": model}
+        for attempt in range(retries + 1):
+            try:
+                if stream:
+                    result = await _stream_openai_once(attempt_payload, on_token)
+                else:
+                    result = await _post_openai_once(attempt_payload)
+                if index or attempt:
+                    log.info("llm recovered requested=%s used=%s attempt=%s", requested, model, attempt + 1)
+                return result
+            except _Transient as exc:
+                errors.append(f"{model}: {exc.reason}")
+                log.warning("llm transient requested=%s model=%s attempt=%s/%s tokens_sent=%s: %s",
+                            requested, model, attempt + 1, retries + 1, exc.tokens_sent, exc.reason)
+                if exc.tokens_sent:
+                    # The user already saw part of an answer: do not switch models or rewrite it.
+                    raise LLMUnavailable("; ".join(errors)) from exc
+                if attempt < retries:
+                    wait = exc.retry_after if exc.retry_after is not None else _retry_wait_seconds(None, attempt)
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    continue
+                break
+    detail = " | ".join(errors)
+    log.error("llm all models failed requested=%s: %s", requested, detail)
+    raise LLMUnavailable(detail)
+
+
+async def _post_openai(payload: dict[str, Any]) -> dict[str, Any]:
+    return await _openai_with_fallback(payload, stream=False)
 
 
 async def _stream_openai(payload: dict[str, Any], on_token: Any) -> dict[str, Any]:
-    content: list[str] = []
-    thinking = 0
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT, transport=TRANSPORT) as client:
-        async with client.stream("POST", f"{LLM_BASE_URL}/chat/completions", json=_openai_body(payload, True),
-                                 headers=_openai_headers()) as resp:
-            if resp.status_code != 200:
-                raise _openai_error(resp.status_code, (await resp.aread()).decode("utf-8", "replace"))
-            async for line in resp.aiter_lines():
-                line = line.strip()
-                if not line.startswith("data:"):
-                    continue
-                chunk = line[5:].strip()
-                if chunk == "[DONE]":
-                    break
-                d = json.loads(chunk)
-                if d.get("error"):
-                    raise RuntimeError(f"LLM API: {str(d['error'])[:200]}")
-                delta = ((d.get("choices") or [{}])[0].get("delta")) or {}
-                if delta.get("reasoning_content") or delta.get("reasoning"):
-                    thinking += len(delta.get("reasoning_content") or delta.get("reasoning") or "")
-                    if not content:
-                        _emit(on_token, "", "thinking")
-                if delta.get("content"):
-                    content.append(delta["content"])
-                    _emit(on_token, clean_reply("".join(content)), "writing")
-    if not content:
-        raise RuntimeError("LLM API stream ended without text")
-    return {"message": {"role": "assistant", "content": "".join(content), "thinking": "x" * thinking}, "eval_count": None}
+    return await _openai_with_fallback(payload, stream=True, on_token=on_token)
 
 
 async def _post(payload: dict[str, Any]) -> dict[str, Any]:
@@ -220,6 +341,8 @@ async def _call(payload: dict[str, Any], on_token: Any) -> dict[str, Any]:
     if on_token is not None and not payload.get("format"):
         try:
             return await _stream(payload, on_token)
+        except LLMUnavailable:
+            raise  # already retried and tried fallbacks; do not spend another full cycle
         except Exception as exc:
             log.warning("llm stream failed, retrying without stream: %s", exc)
             _emit(on_token, "", "retry")

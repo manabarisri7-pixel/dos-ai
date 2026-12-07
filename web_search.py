@@ -139,10 +139,39 @@ def is_safety_law_query(text: str) -> bool:
     return bool((_SAFETY_TOPIC.search(t) and _LAW_FRESH.search(t)) or _LAW_NEW.search(t))
 
 
+# Factory-environment law questions (สิ่งแวดล้อม / Envi): same treatment, with the environment agencies' sites first.
+_ENVI_TOPIC = re.compile(
+    r"(สิ่งแวดล้อม|มลพิษ|น้ำทิ้ง|น้ำเสีย|กากอุตสาหกรรม|ของเสียอันตราย|วัสดุที่ไม่ใช้แล้ว|สิ่งปฏิกูล|\b(?:eia|ehia|iee|prtr|envi|ghg)\b|"
+    r"อากาศสะอาด|ก๊าซเรือนกระจก|โลกร้อน|ภูมิอากาศ|คาร์บอน|iso\s?14001|พ\.?ร\.?บ\.?\s*โรงงาน|กรมโรงงาน|กรมควบคุมมลพิษ|วัตถุอันตราย|"
+    r"ฝุ่นละออง|pm\s?2\.?5|ผู้ควบคุมระบบ|บุคลากรด้านสิ่งแวดล้อม|รว\.?\s?[123]\b|กอ\.?\s?[12]\b)",
+    re.I,
+)
+
+
+def law_topic(text: str) -> str | None:
+    """"safety" | "envi" | "both" for a law / what-is-new question about those topics, else None.
+    A general "new Thai law" question keeps the old behaviour ("safety" site set)."""
+    t = text or ""
+    fresh = bool(_LAW_FRESH.search(t))
+    safety = bool(_SAFETY_TOPIC.search(t)) and fresh
+    envi = bool(_ENVI_TOPIC.search(t)) and fresh
+    if safety and envi:
+        return "both"
+    if envi:
+        return "envi"
+    if safety or _LAW_NEW.search(t):
+        return "safety"
+    return None
+
+
+def is_law_query(text: str) -> bool:
+    return law_topic(text) is not None
+
+
 def should_search(text: str) -> bool:
     if WEB_SEARCH != "on":
         return False
-    return bool(_WEB_TRIGGERS.search(text or "")) or is_safety_law_query(text)
+    return bool(_WEB_TRIGGERS.search(text or "")) or is_law_query(text)
 
 
 def _usernames() -> set[str]:
@@ -678,6 +707,7 @@ async def search(query: str) -> list[dict[str, str]]:
 
 # Thai government sources preferred for law questions. Only a fixed site: prefix is added; the user part was screened.
 GOV_PREFIXES = ("site:labour.go.th", "site:ratchakitcha.soc.go.th")
+ENVI_GOV_PREFIXES = ("site:diw.go.th", "site:pcd.go.th", "site:onep.go.th", "site:ratchakitcha.soc.go.th")
 
 
 def _is_gov(url: str) -> bool:
@@ -685,14 +715,21 @@ def _is_gov(url: str) -> bool:
     return host.endswith(".go.th")
 
 
-async def search_safety(query: str, limit: int = 6) -> list[dict[str, str]]:
-    """Law / safety search: two government-site searches and one general search, merged (gov first)."""
+async def search_safety(query: str, limit: int = 6, topic: str | None = None) -> list[dict[str, str]]:
+    """Law search (safety or environment): government-site searches plus one general search, merged (gov first).
+    topic "envi" uses diw / pcd / onep / ratchakitcha, "both" uses all of them; default is the safety set."""
     base = " ".join((query or "").split())
     if not base:
         return []
     short = base[: MAX_QUERY_LEN - 32].rstrip()
+    if topic == "envi":
+        prefixes = ENVI_GOV_PREFIXES
+    elif topic == "both":
+        prefixes = tuple(dict.fromkeys(GOV_PREFIXES + ENVI_GOV_PREFIXES))
+    else:
+        prefixes = GOV_PREFIXES
     queries = []
-    for prefix in GOV_PREFIXES:
+    for prefix in prefixes:
         verdict = guard_query(f"{prefix} {short}")  # same guard as every query
         if verdict.allowed:
             queries.append(verdict.query)
