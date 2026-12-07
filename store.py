@@ -19,6 +19,16 @@ AGENTS: list[dict[str, str]] = [
     {"id": "artist", "name": "Artist", "label": "ศิลปิน", "role": "เขียนพรอมป์และสร้างภาพด้วย ComfyUI", "color": "#d46a6a"},
     {"id": "security", "name": "Security", "label": "ฝ่ายความปลอดภัย", "role": "คัดกรองข้อมูลส่วนตัวและความลับ และไม่รับโจทย์ที่อันตราย", "color": "#94a3b8"},
 ]
+# One brain, six functions. The agent ids stay the same (state, journal and chat stay compatible);
+# the team page shows these brain names and roles instead.
+BRAIN_FN: dict[str, dict[str, str]] = {
+    "manager": {"name": "คิด/วางแผน", "label": "กลีบหน้า", "role": "จัดประเภทโจทย์ วางแผน และตัดสินใจว่าต้องใช้ความจำ ค้นเว็บ หรือตรวจทานหรือไม่"},
+    "researcher": {"name": "ความจำ/ค้นหา", "label": "กลีบขมับ", "role": "เรียกความรู้ในระบบ (จป. สิ่งแวดล้อม) บทเรียนที่เคยจำไว้ และค้นเว็บเมื่อจำเป็น"},
+    "developer": {"name": "ลงมือทำ", "label": "กลีบข้างและมอเตอร์คอร์เท็กซ์", "role": "เขียนคำตอบ เอกสาร หรือโค้ด (เรียกโมเดลครั้งเดียวสำหรับงานนี้)"},
+    "reviewer": {"name": "ตรวจทาน", "label": "กลีบท้ายทอย", "role": "ตรวจความถูกต้องของคำตอบ ทำเฉพาะงานซับซ้อนที่คุ้มกับการตรวจ"},
+    "artist": {"name": "สร้างภาพ", "label": "สมองน้อย", "role": "แปลงภาพที่คิดไว้เป็นรูปด้วย ComfyUI (ปิดอยู่เมื่อ IMAGE_GEN=off)"},
+    "security": {"name": "เฝ้าระวัง", "label": "ก้านสมอง", "role": "กรองโจทย์ที่อันตรายหรือมีข้อมูลลับด้วยกฎในระบบ ไม่ต้องเรียกโมเดล"},
+}
 STATUS_TEXT = {
     "idle": "พร้อมรับงาน",
     "working": "กำลังทำงาน",
@@ -57,6 +67,7 @@ def _write_list(path: Path, data: list[dict[str, Any]]) -> None:
 
 class Store:
     def __init__(self) -> None:
+        self.brain: dict[str, Any] = self._blank_brain()
         self.agent_state: dict[str, dict[str, str]] = {
             a["id"]: {"status": "idle", "task": ""} for a in AGENTS
         }
@@ -130,6 +141,15 @@ class Store:
     def reset_agents(self) -> None:
         for agent in self.agent_state:
             self.set_agent(agent, "idle")
+        self.brain = self._blank_brain()
+
+    @staticmethod
+    def _blank_brain() -> dict[str, Any]:
+        """What the brain is doing right now: route (simple|complex|image), memory domains, web use, model calls."""
+        return {"route": "", "domains": [], "web": False, "calls": 0, "review": False, "done": False}
+
+    def set_brain(self, **fields: Any) -> None:
+        self.brain = {**self.brain, **fields}
 
     # ---- jobs --------------------------------------------------------
     def create_job(self, kind: str, prompt: str) -> dict[str, Any]:
@@ -250,6 +270,18 @@ class Store:
             parts.append("คำแนะนำที่ผู้ใช้อนุมัติแล้ว:\n" + "\n".join(f"- {text}" for text in advice))
         return "\n\n".join(parts)
 
+    def brain_memory(self) -> str:
+        """Lessons and approved advice, for the single brain (advice written for any older agent still applies)."""
+        parts = []
+        lessons = [item["text"] for item in self.lessons[:5]]
+        if lessons:
+            parts.append("บทเรียนจากงานที่ผ่านมา (ใช้เป็นแนวทาง ถ้าไม่เกี่ยวกับโจทย์นี้ให้ข้ามไป):\n"
+                         + "\n".join(f"- {text}" for text in lessons))
+        advice = [p["note"] for p in self.proposals if p["status"] == "approved"][:5]
+        if advice:
+            parts.append("คำแนะนำที่ผู้ใช้อนุมัติแล้ว:\n" + "\n".join(f"- {text}" for text in advice))
+        return "\n\n".join(parts)
+
     def set_review(self, status: str, error: str = "") -> None:
         self.review = {"status": status, "error": error}
 
@@ -258,7 +290,9 @@ class Store:
         agents = []
         for a in AGENTS:
             st = self.agent_state[a["id"]]
-            agents.append({**a, "status": st["status"],
+            fn = BRAIN_FN[a["id"]]
+            agents.append({**a, "brain_name": fn["name"], "brain_label": fn["label"], "brain_role": fn["role"],
+                           "status": st["status"],
                            "status_text": STATUS_TEXT[st["status"]], "task": st["task"],
                            "model": self.model_for(a["id"]),
                            "custom_model": a["id"] in self.agent_models})
@@ -266,6 +300,7 @@ class Store:
         return {
             "default_model": OLLAMA_MODEL,
             "agents": agents,
+            "brain": self.brain,
             "journal": list(self.journal),
             "jobs": [summary(j) for j in jobs[:50]],
             "queued": sum(1 for j in jobs if j["status"] == "queued"),

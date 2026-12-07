@@ -1,77 +1,34 @@
-"""Team pipelines.
+"""Team pipelines: one brain (see brain.py).
 
-image:  Manager (brief) -> Artist (SD prompt) -> ComfyUI
-assign: Manager (plan) -> Researcher (web search when on) / Developer -> Reviewer (PASS or REVISE)
-        -> one fix round on REVISE -> Manager (final)
-review: Developer reads the team's lessons and suggests advice (nothing changes until you approve)
+assign: guard (rules) -> think (router) -> memory (knowledge base / web, no model call) -> act (ONE model call)
+        -> review + one fix round only for complex work that is worth checking.
+        simple task = 1 model call, complex task = at most 3 (act, review, fix).
+image:  guard -> think+prompt (ONE model call: brief and Stable Diffusion prompt) -> ComfyUI
+review: reads the lessons and suggests advice (nothing changes until you approve)
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import brain
 import comfy
 import llm
+import safety_kb
 import web_search
-from config import TEAM_DRAFT_CHARS, TEAM_REVISE_ROUNDS, TEAM_SECTION_CHARS, WEB_FETCH, WEB_SEARCH
+from config import TEAM_REVISE_ROUNDS, WEB_FETCH, WEB_SEARCH
+from link_guard import allowed_links, scrub_links
 from store import now_iso, store
 
 DEFAULT_NEGATIVE = "lowres, bad anatomy, blurry, watermark, text, signature, deformed, extra limbs"
 
-PROMPTS = {
-    "brief": (
-        "คุณคือ Manager ของทีมออกแบบภาพ รับคำขอจากผู้ใช้แล้วเขียนบริฟสั้น ๆ ให้ Artist "
-        "ตอบเป็นภาษาไทย 3-5 บรรทัด ระบุ: สิ่งที่ต้องวาด, สไตล์ภาพ, สีและบรรยากาศ, "
-        "และสิ่งที่ควรหลีกเลี่ยง ห้ามทักทายหรือเกริ่นนำ"
-    ),
-    "artist": (
-        'You are Artist, a prompt writer for Stable Diffusion 1.5. Turn the art brief into ONE '
-        'English prompt of short comma-separated phrases (max 60 words) plus a short negative '
-        'prompt. Reply ONLY with JSON: {"prompt": "...", "negative": "..."}'
-    ),
-    "plan": (
-        'คุณคือ Manager ของทีม AI ที่มี Researcher (หาข้อมูล) และ Developer (โค้ดและขั้นตอนเทคนิค) '
-        'จงแตกโจทย์ของผู้ใช้เป็นงานย่อย ตอบเป็น JSON เท่านั้นในรูปแบบ '
-        '{"researcher": "...", "developer": "..."} เขียนงานย่อยเป็นภาษาไทย '
-        'ใส่สตริงว่างถ้าไม่ต้องใช้ role นั้น'
-    ),
-    "researcher": (
-        "คุณคือ Researcher ตอบเฉพาะงานที่ได้รับมอบหมายด้วยข้อเท็จจริงที่กระชับ เป็นภาษาไทย "
-        "ถ้ามีผลค้นเว็บให้มา ให้ใช้เฉพาะข้อมูลในผลค้นนั้น และอ้างอิง URL จากรายการที่ให้มาเท่านั้น "
-        "ห้ามแต่งตัวเลข วันที่ ชื่อ หรือ URL ขึ้นเอง "
-        "ถ้าไม่มีผลค้นหรือผลค้นไม่พอ ให้ระบุชัดเจนว่าเป็นความรู้ทั่วไปที่ยังไม่ได้ตรวจสอบ "
-        "และบอกทุกครั้งที่ไม่แน่ใจ"
-    ),
-    "search_query": (
-        "สร้างคำค้นเว็บสั้น ๆ สำหรับงานวิจัยที่ได้รับ ระบบจะส่งออกอินเทอร์เน็ตได้แค่คำค้นนี้ "
-        "กฎ: เป็นคำสำคัญเท่านั้น ความยาวไม่เกิน 100 ตัวอักษร "
-        "ห้ามใส่ อีเมล เบอร์โทร รหัสผ่าน เลขบัตรประชาชน ชื่อผู้ใช้ในระบบ ที่อยู่ไอพีภายใน หรือข้อมูลพนักงาน "
-        'ตอบเป็น JSON เท่านั้น {"query":"..."} ไม่มีข้อความอื่น'
-    ),
-    "developer": (
-        "คุณคือ Developer ตอบเชิงเทคนิคให้ตรงโจทย์ ใส่โค้ดสั้น ๆ ที่รันได้เมื่อจำเป็น "
-        "อธิบายขั้นตอนเป็นภาษาไทย"
-    ),
-    "reviewer": (
-        "คุณคือ Reviewer ตรวจงานที่ทีมส่งมา "
-        "บรรทัดแรกของคำตอบต้องเป็นคำว่า PASS หรือ REVISE เพียงคำเดียว "
-        "PASS เมื่องานตรงโจทย์และไม่มีข้อผิดพลาดชัดเจน "
-        "REVISE เมื่อมีข้อผิด ตัวเลขหรือข้อเท็จจริงที่ไม่มีแหล่งรองรับ หรือขาดส่วนสำคัญของโจทย์ "
-        "จากนั้นเขียนข้อเสนอแนะเป็นภาษาไทยไม่เกิน 3 ข้อ ข้อละหนึ่งบรรทัด ไม่ต้องทักทาย"
-    ),
-    "final": (
-        "คุณคือ Manager ที่รวมผลงานของทีมเป็นคำตอบเดียวที่อ่านง่ายและตรงโจทย์ "
-        "นำข้อเสนอแนะของ Reviewer มาปรับใช้ ข้อเท็จจริงที่ไม่มีแหล่งรองรับให้บอกว่ายังไม่ได้ยืนยัน "
-        "ตอบเป็นภาษาไทย ใช้หัวข้อสั้น ๆ เมื่อจำเป็น"
-    ),
-    "revise": (
-        "แก้งานของคุณตามข้อเสนอแนะจาก Reviewer โดยแก้เฉพาะส่วนที่เกี่ยวข้อง ส่วนอื่นคงเดิม "
-        "ตอบเป็นฉบับแก้ไขทั้งฉบับในรูปแบบเดิม เป็นภาษาไทย ไม่ต้องอธิบายว่าแก้อะไร"
-    ),
-}
+STAGE_PAUSE = float(os.getenv("TEAM_STAGE_PAUSE", "0.5"))  # seconds the rule-based stages stay lit so the page can show them
+SECURITY_LLM = os.getenv("TEAM_SECURITY_LLM", "off").strip().lower() == "on"  # off: only the rules screen /team jobs (no model call)
+
 
 SECURITY_PROMPT = (
     "คุณคือ Security ทำหน้าที่กรองข้อความเข้าเท่านั้น ไม่ได้เซ็นเซอร์คำตอบและไม่ปิดกั้นงานปกติ\n"
@@ -302,17 +259,26 @@ async def screen_incoming(text: str) -> str | None:
 
 
 async def _screen(job_id: str) -> None:
-    """Security checks the request before the team starts. Raises Blocked if it must not run.
+    """The guard stage. Rules only (no model call) unless TEAM_SECURITY_LLM=on. Raises Blocked if it must not run.
 
-    Fail-open: when Security's answer still cannot be read after a retry, the job is allowed.
+    Fail-open: a request the rules do not recognise as dangerous is allowed.
     """
     request = store.jobs[job_id]["prompt"]
     async with step("security", "กำลังตรวจโจทย์ก่อนเริ่มงาน"):
-        reason = await screen_incoming(request)
+        quick = quick_verdict(request)
+        if quick is not None:
+            reason = None if quick[0] else (quick[1] or BLOCK_DEFAULT)
+        elif SECURITY_LLM:
+            reason = await screen_incoming(request)
+            _count_call(job_id)
+        else:
+            reason = None
         if reason:
             store.add_step(job_id, "security", "ไม่รับงาน", reason)
             raise Blocked(reason)
-        store.add_step(job_id, "security", "ตรวจโจทย์", "ผ่าน")
+        store.add_step(job_id, "security", "ตรวจโจทย์", "ผ่าน (ตรวจด้วยกฎในระบบ ไม่เรียกโมเดล)")
+        await _dwell()
+
 
 async def run_job(job_id: str) -> None:
     llm.OWNER.set("team")  # Phase 1: the job's model calls queue under one owner
@@ -332,6 +298,7 @@ async def run_job(job_id: str) -> None:
             store.event("system", "งานล้มเหลว", _err(exc), kind="error")
             return
         store.update_job(job_id, status="done", finished_at=now_iso())
+        store.set_brain(done=True)
         store.event("system", "งานเสร็จสมบูรณ์", kind="done")
 
 
@@ -363,40 +330,56 @@ async def run_review() -> None:
         store.set_review("done")
 
 
+def _count_call(job_id: str) -> int:
+    job = store.jobs[job_id]
+    n = int(job.get("calls") or 0) + 1
+    store.update_job(job_id, calls=n)
+    store.set_brain(calls=n)
+    return n
+
+
+async def _think(job_id: str, system: str, user: str, **options) -> str:
+    """The ONE place the team calls the model (so calls are counted). Every stage uses the brain's own model."""
+    _count_call(job_id)
+    return await _chat("manager", system, user, **options)
+
+
+async def _dwell() -> None:
+    if STAGE_PAUSE > 0:
+        await asyncio.sleep(STAGE_PAUSE)
+
+
 async def _image_pipeline(job_id: str) -> None:
     request = store.jobs[job_id]["prompt"]
+    store.update_job(job_id, route="image")
+    store.set_brain(route="image")
 
-    async with step("manager", "กำลังทำบริฟให้ Artist"):
-        brief = await _chat("manager", PROMPTS["brief"], request, temperature=0.5, max_tokens=400)
-        store.add_step(job_id, "manager", "บริฟ", brief)
-    store.event("manager", "ส่งบริฟให้ Artist", brief[:120])
-
-    async with step("artist", "กำลังออกแบบพรอมป์สำหรับโมเดลสร้างภาพ"):
-        raw = await _chat("artist", PROMPTS["artist"], brief, temperature=0.7,
-                             max_tokens=300, json_mode=True)
+    async with step("manager", "กำลังคิดภาพและเขียนพรอมป์ (เรียกโมเดลครั้งเดียว)"):
+        raw = await _think(job_id, brain.IMAGE_SYSTEM, request, temperature=0.6, max_tokens=500, json_mode=True)
         data = llm.parse_json(raw) or {}
-        positive = str(data.get("prompt") or raw).strip()[:600]
+        brief = str(data.get("brief") or "").strip() or request
+        positive = str(data.get("prompt") or "").strip()[:600] or request[:300]
         negative = str(data.get("negative") or DEFAULT_NEGATIVE).strip()[:300]
-        store.add_step(job_id, "artist", "พรอมป์", f"{positive}\n\nNegative: {negative}")
+        store.add_step(job_id, "manager", "ภาพที่คิดไว้", f"{brief}\n\nPrompt: {positive}\nNegative: {negative}")
 
     async with step("artist", "กำลังสร้างภาพด้วย ComfyUI"):
         path = await comfy.generate(positive, negative)
         store.add_step(job_id, "artist", "ภาพที่สร้างเสร็จ", path.name)
         store.update_job(job_id, image=f"/outputs/{path.name}")
 
-    store.update_job(job_id, result=(
-        f"บริฟ:\n{brief}\n\nPrompt (EN): {positive}\nNegative: {negative}"))
+    store.update_job(job_id, result=f"ภาพที่คิดไว้:\n{brief}\n\nPrompt (EN): {positive}\nNegative: {negative}")
 
 
 # ---- assign pipeline helpers ---------------------------------------------------------------
-REQUEST_CHARS = 1000         # the request as the team's draft shows it (the plan still gets the full text)
-SEARCH_CONTEXT_CHARS = 3000  # most characters of web results given to the Researcher
+REQUEST_CHARS = 1000         # the request as the reviewer sees it
+SEARCH_CONTEXT_CHARS = 3000  # most characters of web results given to the brain
+ANSWER_REVIEW_CHARS = 5000   # most characters of the answer given to the review
 TEAM_LOG_USER = "team"       # search log and daily quota for team jobs (jobs carry no user name)
 _VERDICT_WORD = re.compile(r"\b(PASS|REVISE)\b", re.I)
 
 
 def fit(text: str, limit: int) -> str:
-    """Keep at most `limit` characters. A cut is marked, so the next agent knows the text is incomplete."""
+    """Keep at most `limit` characters. A cut is marked, so the next step knows the text is incomplete."""
     text = (text or "").strip()
     if len(text) <= limit:
         return text
@@ -404,10 +387,10 @@ def fit(text: str, limit: int) -> str:
 
 
 def parse_review(text: str) -> tuple[bool, str]:
-    """Read the Reviewer's first line. Returns (needs_fix, notes).
+    """Read the first line of the review. Returns (needs_fix, notes).
 
     A fix round needs a clear REVISE and at least one note. Anything unclear counts as PASS,
-    so a confused reviewer cannot make the job run longer.
+    so a confused review cannot make the job run longer.
     """
     body = (text or "").strip()
     head, _, rest = body.partition("\n")
@@ -431,36 +414,29 @@ def sources_text(sources: list[dict[str, str]]) -> str:
                      for i, s in enumerate(sources, 1))
 
 
-def _draft(request: str, research: str, dev: str) -> str:
-    """The working draft the Reviewer and the Manager read. Each part is capped."""
-    body = (
-        f"โจทย์หลัก: {fit(request, REQUEST_CHARS)}\n\n"
-        f"[Researcher]\n{fit(research, TEAM_SECTION_CHARS) or '-'}\n\n"
-        f"[Developer]\n{fit(dev, TEAM_SECTION_CHARS) or '-'}"
-    )
-    return fit(body, TEAM_DRAFT_CHARS)
+async def _search_web(request: str) -> tuple[str, list[dict[str, str]], str]:
+    """Web search for the memory stage. Returns (context, sources, one status line). No model call.
 
-
-async def _research_sources(task: str) -> tuple[str, list[dict[str, str]], str]:
-    """Search the web for the Researcher's task. Returns (context, sources, one status line).
-
-    Search runs only when web search is on. The model writes a short query, and web_search.guard_query
-    checks it before anything leaves the machine. A blocked, out-of-quota or failed search does not stop the job.
+    The query is the request's own keywords; web_search.guard_query checks it before anything leaves the machine.
+    A blocked, out-of-quota or failed search does not stop the job.
     """
     if WEB_SEARCH != "on":
-        return "", [], "ปิดการค้นเว็บอยู่ จึงใช้ความรู้ทั่วไปและจะระบุว่ายังไม่ได้ตรวจสอบ"
-    raw = await _chat("researcher", PROMPTS["search_query"], task,
-                      temperature=0.0, max_tokens=80, json_mode=True)
-    data = llm.parse_json(raw) or {}
-    query = str(data.get("query") or "").strip() or web_search.fallback_query(task)
+        return "", [], "ปิดการค้นเว็บอยู่"
+    query = web_search.fallback_query(request)
     verdict = web_search.guard_query(query[: web_search.MAX_QUERY_LEN])
     if not verdict.allowed:
         web_search.log(TEAM_LOG_USER, verdict.query or query, "blocked", 0, verdict.reason)
         return "", [], f"ไม่ส่งคำค้นนี้ออกอินเทอร์เน็ต ({verdict.reason})"
     if web_search.daily_remaining(TEAM_LOG_USER) <= 0:
-        return "", [], "โควตาค้นเว็บรายวันของทีมหมดแล้ว"
+        return "", [], "โควตาค้นเว็บรายวันของสมองหมดแล้ว"
     try:
-        results = await web_search.search(verdict.query)
+        topic = web_search.law_topic(request)
+        if topic == "safety":
+            results = await web_search.search_safety(verdict.query)
+        elif topic:
+            results = await web_search.search_safety(verdict.query, topic=topic)
+        else:
+            results = await web_search.search(verdict.query)
     except Exception as exc:
         web_search.log(TEAM_LOG_USER, verdict.query, "allowed", 0, f"error: {exc}")
         return "", [], "ค้นเว็บไม่สำเร็จ"
@@ -478,79 +454,83 @@ async def _research_sources(task: str) -> tuple[str, list[dict[str, str]], str]:
 async def _assign_pipeline(job_id: str) -> None:
     request = store.jobs[job_id]["prompt"]
 
-    async with step("manager", "กำลังแตกงานให้ทีม"):
-        raw = await _chat("manager", PROMPTS["plan"], request, temperature=0.3,
-                          max_tokens=500, json_mode=True, memory=True)
-        plan = llm.parse_json(raw) or {"researcher": request}
-        store.add_step(job_id, "manager", "แผนงาน",
-                       json.dumps(plan, ensure_ascii=False, indent=2))
-    research_task = str(plan.get("researcher") or "").strip()
-    dev_task = str(plan.get("developer") or "").strip()
+    # think: the router (rules only)
+    async with step("manager", "กำลังจัดประเภทโจทย์"):
+        rt = brain.route(request)
+        store.update_job(job_id, route=rt.kind)
+        store.set_brain(route=rt.kind)
+        store.add_step(job_id, "manager", "จัดประเภทโจทย์",
+                       f"{rt.reason}\n" + ("ใช้โมเดลครั้งเดียวตอบตรง ๆ" if rt.kind == "simple"
+                                           else "ใช้โมเดลไม่เกิน 3 ครั้ง: วางแผนและลงมือ → ตรวจทาน → แก้ (ถ้าจำเป็น)"))
+        await _dwell()
 
-    research = ""
-    research_ctx = ""  # the web results the Researcher used, kept for the fix round
-    if research_task:
-        async with step("researcher", "กำลังหาข้อมูล"):
-            research_ctx, sources, status = await _research_sources(research_task)
-            store.add_step(job_id, "researcher", "ค้นเว็บ",
-                           status + ("\n" + sources_text(sources) if sources else ""))
-            research = await _chat(
-                "researcher", PROMPTS["researcher"],
-                f"โจทย์หลัก: {request}\nงานของคุณ: {research_task}\n\n"
-                f"{fit(research_ctx, SEARCH_CONTEXT_CHARS) or 'ไม่มีผลค้นเว็บ'}",
-                max_tokens=900, memory=True)
-            store.add_step(job_id, "researcher", research_task, research)
+    # memory: knowledge base + web, no model call
+    rec = brain.recall(request)
+    sources: list[dict[str, str]] = []
+    web_ctx = ""
+    if rec.domains or rt.web:
+        label = rec.label
+        action = "กำลังเรียกความจำ" + (f" · {label}" if label else "") + (" และค้นเว็บ" if rt.web else "")
+        async with step("researcher", action):
+            store.set_brain(domains=list(rec.domains), web=bool(rt.web))
+            notes = []
+            if rec.domains:
+                notes.append(f"ความรู้ในระบบ: {label}" + (f" ({len(rec.chunks)} หัวข้อ)" if rec.chunks else " (ไม่พบหัวข้อที่ตรง)"))
+            if rt.web:
+                web_ctx, sources, status = await _search_web(request)
+                notes.append(status + ("\n" + sources_text(sources) if sources else ""))
+            store.add_step(job_id, "researcher", "ความจำ/ค้นหา", "\n".join(notes))
+            await _dwell()
 
-    dev = ""
-    if dev_task:
-        async with step("developer", "กำลังเขียนโค้ดและขั้นตอน"):
-            dev = await _chat(
-                "developer", PROMPTS["developer"],
-                f"โจทย์หลัก: {request}\nงานของคุณ: {dev_task}\n\n"
-                f"ข้อมูลจาก Researcher:\n{fit(research, TEAM_SECTION_CHARS) or '-'}",
-                max_tokens=1200, memory=True)
-            store.add_step(job_id, "developer", dev_task, dev)
+    # act: the one model call (plans briefly and answers)
+    system = brain.BRAIN_SYSTEM + brain.persona_for(rec.domains)
+    if rt.kind == "complex":
+        system += brain.PLAN_INSTRUCTION
+    parts = []
+    lessons = store.brain_memory()
+    if lessons:
+        parts.append(lessons)
+    if rec.context:
+        parts.append(rec.context + (safety_kb.COMBINE_NOTE if web_ctx else ""))
+    if web_ctx:
+        parts.append(fit(web_ctx, SEARCH_CONTEXT_CHARS))
+    parts.append(f"โจทย์: {request}")
+    prompt = "\n\n".join(parts)
+    allowed = allowed_links(sources) | rec.urls
 
-    draft = _draft(request, research, dev)
-    async with step("reviewer", "กำลังตรวจงาน"):
-        review = await _chat("reviewer", PROMPTS["reviewer"], draft,
-                             max_tokens=500, memory=True, think_for=draft)
-        needs_fix, notes = parse_review(review)
-        store.add_step(job_id, "reviewer",
-                       "ผลตรวจ: " + ("ต้องแก้ไข" if needs_fix else "ผ่าน"), review)
-    if needs_fix:
-        store.add_lesson(f"จาก Reviewer: {first_line(notes, 150)}", "reviewer", job_id)
+    action = "กำลังตอบ" if rt.kind == "simple" else "กำลังวางแผนและลงมือทำ"
+    async with step("developer", action):
+        raw = await _think(job_id, system, prompt, max_tokens=700 if rt.kind == "simple" else 1600, think_for=request)
+        plan, answer = brain.split_plan(raw)
+        if plan:
+            store.add_step(job_id, "manager", "แผนงาน", plan)
+        answer = answer or raw.strip()
+        store.add_step(job_id, "developer", "คำตอบ", answer)
 
+    # review: only complex work that is worth checking, plus one fix round
+    used_web = bool(sources)
     revised = False
-    if needs_fix and TEAM_REVISE_ROUNDS > 0:
-        # One fix round. The agents that wrote the answers revise them; the Reviewer does not check again.
-        if research_task and research:
-            async with step("researcher", "กำลังแก้ตามข้อเสนอแนะ"):
-                research = await _chat(
-                    "researcher", f"{PROMPTS['researcher']}\n\n{PROMPTS['revise']}",
-                    f"โจทย์หลัก: {request}\nงานของคุณ: {research_task}\n\n"
-                    f"ผลค้นเว็บที่ใช้ได้:\n{fit(research_ctx, SEARCH_CONTEXT_CHARS) or 'ไม่มีผลค้นเว็บ'}\n\n"
-                    f"คำตอบเดิม:\n{research}\n\nข้อเสนอแนะจาก Reviewer:\n{notes}",
-                    max_tokens=900, memory=True)
-                store.add_step(job_id, "researcher", "แก้ตามข้อเสนอแนะ", research)
-            revised = True
-        if dev_task and dev:
-            async with step("developer", "กำลังแก้ตามข้อเสนอแนะ"):
-                dev = await _chat(
-                    "developer", f"{PROMPTS['developer']}\n\n{PROMPTS['revise']}",
-                    f"โจทย์หลัก: {request}\nงานของคุณ: {dev_task}\n\n"
-                    f"ข้อมูลจาก Researcher:\n{fit(research, TEAM_SECTION_CHARS) or '-'}\n\n"
-                    f"คำตอบเดิม:\n{dev}\n\nข้อเสนอแนะจาก Reviewer:\n{notes}",
-                    max_tokens=1200, memory=True)
-                store.add_step(job_id, "developer", "แก้ตามข้อเสนอแนะ", dev)
-            revised = True
-        draft = _draft(request, research, dev)
+    if brain.should_review(rt, answer, rec, used_web):
+        store.set_brain(review=True)
+        async with step("reviewer", "กำลังตรวจทาน"):
+            check = (f"โจทย์: {fit(request, REQUEST_CHARS)}\n\nคำตอบ:\n{fit(answer, ANSWER_REVIEW_CHARS)}"
+                     + (f"\n\nข้อมูลอ้างอิงที่ใช้:\n{fit(rec.context, 2500)}" if rec.context else "")
+                     + (f"\n\nผลค้นเว็บที่ใช้:\n{sources_text(sources)}" if sources else ""))
+            review = await _think(job_id, brain.REVIEW_SYSTEM, check, max_tokens=500, think_for=check)
+            needs_fix, notes = parse_review(review)
+            store.add_step(job_id, "reviewer", "ผลตรวจ: " + ("ต้องแก้ไข" if needs_fix else "ผ่าน"), review)
+        if needs_fix:
+            store.add_lesson(f"จากการตรวจทาน: {first_line(notes, 150)}", "reviewer", job_id)
+            if TEAM_REVISE_ROUNDS > 0:
+                async with step("developer", "กำลังแก้ตามข้อเสนอแนะ"):
+                    answer = (await _think(
+                        job_id, brain.BRAIN_SYSTEM + brain.REVISE_SYSTEM,
+                        f"โจทย์: {request}\n\nคำตอบเดิม:\n{answer}\n\nข้อเสนอแนะจากการตรวจทาน:\n{notes}",
+                        max_tokens=1600)).strip() or answer
+                    store.add_step(job_id, "developer", "แก้ตามข้อเสนอแนะ", answer)
+                revised = True
 
-    note = "\n[หมายเหตุ] ฉบับนี้แก้ไขตามข้อเสนอแนะแล้ว แต่ยังไม่ได้ให้ Reviewer ตรวจซ้ำ" if revised else ""
-    async with step("manager", "กำลังสรุปผลงาน"):
-        final = await _chat("manager", PROMPTS["final"],
-                            f"{draft}\n\n[Reviewer]\n{review}{note}",
-                            max_tokens=1200, memory=True)
-        store.add_step(job_id, "manager", "สรุปผล", final)
-
+    final = web_search.ensure_citations(scrub_links(answer, allowed), sources)
+    if revised:
+        final += "\n\n[หมายเหตุ] ฉบับนี้แก้ตามข้อเสนอแนะของการตรวจทานแล้ว แต่ยังไม่ได้ตรวจซ้ำ"
     store.update_job(job_id, result=final)
