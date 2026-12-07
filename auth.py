@@ -1,8 +1,8 @@
 """Accounts, signed session cookie and login pages. Standard library only.
 
-There is no default account or password. The first admin comes from the ADMIN_USERNAME / ADMIN_PASSWORD
-environment variables (read once, only while there are no users) or from manage_users.py. More accounts are made
-by the admin with manage_users.py, or by visitors on /signup only when SIGNUP=on (off by default). Passwords are stored as salted
+There is no default account or password. The admin comes from the ADMIN_USERNAME / ADMIN_PASSWORD
+environment variables (created on start when that account is missing) or from manage_users.py. More accounts are made
+from EXTRA_USERS / USER_PASSWORD_<NAME> (created on start when missing), by the admin with manage_users.py, or by visitors on /signup only when SIGNUP=on (off by default). Passwords are stored as salted
 PBKDF2 hashes in data/users.json. The session cookie is HttpOnly and HMAC-signed with a secret
 key generated once in data/session_secret.key.
 """
@@ -25,7 +25,8 @@ from urllib.parse import parse_qs, quote
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from config import ADMIN_PASSWORD, ADMIN_USERNAME, COOKIE_SECURE, SECRET_FILE, SESSION_HOURS, SIGNUP, USERS_FILE
+from config import (ADMIN_PASSWORD, ADMIN_USERNAME, COOKIE_SECURE, EXTRA_USERS, SECRET_FILE,
+                    SESSION_HOURS, SIGNUP, USERS_FILE, extra_user_password_var)
 
 COOKIE = "po_session"
 SESSION_TTL = int(SESSION_HOURS * 3600)
@@ -126,14 +127,22 @@ def create_user(name: str, *, admin: bool = False, password: str | None = None,
 
 
 def bootstrap_admin() -> None:
-    """First start only: create the admin from ADMIN_USERNAME / ADMIN_PASSWORD. No env, no users = nobody can log in
-    until an admin is made with manage_users.py (there is never a built-in password)."""
+    """Create the admin from ADMIN_USERNAME / ADMIN_PASSWORD when that account is missing.
+
+    Other existing users do not block this (admin is always bootstrapped first). If the admin
+    already exists, leave it alone. No env and no users = nobody can log in until an admin is
+    made with manage_users.py (there is never a built-in password).
+    """
     log = logging.getLogger(__name__)
     with _lock:
-        if _copy():
-            return
+        users = _copy()
+        admin_exists = bool(ADMIN_USERNAME) and ADMIN_USERNAME in users
+        any_users = bool(users)
+    if admin_exists:
+        return
     if not (ADMIN_USERNAME and ADMIN_PASSWORD):
-        log.warning("No users yet. Set ADMIN_USERNAME and ADMIN_PASSWORD, or run: python manage_users.py add NAME --admin")
+        if not any_users:
+            log.warning("No users yet. Set ADMIN_USERNAME and ADMIN_PASSWORD, or run: python manage_users.py add NAME --admin")
         return
     if len(ADMIN_PASSWORD) < MIN_PASSWORD:
         log.error("ADMIN_PASSWORD must have at least %d characters; no admin was created", MIN_PASSWORD)
@@ -143,6 +152,39 @@ def bootstrap_admin() -> None:
         log.warning("Admin account '%s' created from the environment", ADMIN_USERNAME)
     except ValueError as exc:
         log.error("Admin was not created: %s", exc)
+
+
+def bootstrap_extra_users() -> None:
+    """Create each EXTRA_USERS account when it is missing. Role is user, must_change is False.
+
+    Password comes from USER_PASSWORD_<NAME_UPPER> ('.' and '-' become '_'). Skip with a log
+    error if the name is invalid, the password is missing, or the password is shorter than
+    MIN_PASSWORD. Never log a password. If the user already exists, leave it alone.
+    """
+    log = logging.getLogger(__name__)
+    for raw in EXTRA_USERS:
+        name = raw.strip().lower()
+        if not valid_name(name):
+            log.error("EXTRA_USERS: skipped invalid username %r", raw)
+            continue
+        env_name = extra_user_password_var(name)
+        password = os.getenv(env_name, "")
+        if not password:
+            log.error("EXTRA_USERS: skipped %s because %s is missing", name, env_name)
+            continue
+        if len(password) < MIN_PASSWORD:
+            log.error("EXTRA_USERS: skipped %s because the password is shorter than %d characters", name, MIN_PASSWORD)
+            continue
+        with _lock:
+            if name in _copy():
+                continue
+        try:
+            create_user(name, admin=False, password=password, must_change=False)
+            log.warning("User account '%s' created from the environment", name)
+        except ValueError as exc:
+            if name in _load():
+                continue
+            log.error("EXTRA_USERS: skipped %s: %s", name, exc)
 
 
 def reset_password(name: str, password: str | None = None) -> str:
@@ -419,6 +461,7 @@ async def _avatar_update(request: Request, key: str, shapes: tuple[int, ...]):
 def install(app) -> None:
     """Register the login gate and the account routes on the FastAPI app."""
     bootstrap_admin()
+    bootstrap_extra_users()
 
     @app.middleware("http")
     async def gate(request: Request, call_next):

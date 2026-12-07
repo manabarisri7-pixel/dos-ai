@@ -70,8 +70,19 @@ TEAM_REVISE_ROUNDS = 0 if int(os.getenv("TEAM_REVISE_ROUNDS", "1")) <= 0 else 1 
 
 
 # ---- Public-safety settings (see ratelimit.py and auth.py) -----------------------------------------------
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip().lower()   # first admin, created on start when there are no users
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip().lower()   # admin account, created on start when that name is missing
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")                   # at least 8 characters; there is NO default password
+EXTRA_USERS = [n.strip().lower() for n in os.getenv("EXTRA_USERS", "").split(",") if n.strip()]
+# non-admin accounts recreated on start when missing (e.g. EXTRA_USERS=safety). Password: USER_PASSWORD_<NAME>
+
+
+def extra_user_password_var(name: str) -> str:
+    """Env var that holds the password for an EXTRA_USERS name, e.g. safety -> USER_PASSWORD_SAFETY.
+
+    '.' and '-' in the username are replaced with '_' after uppercasing.
+    """
+    return "USER_PASSWORD_" + name.strip().upper().replace(".", "_").replace("-", "_")
+
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "auto").strip().lower()  # auto (https only) | on | off
 if COOKIE_SECURE not in ("auto", "on", "off"):
     COOKIE_SECURE = "auto"

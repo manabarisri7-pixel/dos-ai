@@ -12,7 +12,7 @@ A login-protected Thai/English AI chat assistant with file attachments and a fai
    หรือ `LLM_BACKEND=ollama` + `OLLAMA_URL`
 2. รัน: `pip install -r requirements.txt && ./run.sh` แล้วเปิด `http://localhost:8000`
 3. หรือรันด้วย Docker: `docker build -t dos-ai . && docker run -p 8000:8000 -v dosdata:/data --env-file .env dos-ai`
-4. เพิ่มผู้ใช้: `python manage_users.py add ชื่อ` (หรือตั้ง `SIGNUP=on` ให้สมัครเองที่ `/signup` — ปิดเป็นค่าเริ่มต้น)
+4. เพิ่มผู้ใช้: `python manage_users.py add ชื่อ` (หรือตั้ง `SIGNUP=on` ให้สมัครเองที่ `/signup` — ปิดเป็นค่าเริ่มต้น) หรือตั้ง `EXTRA_USERS=safety` และ `USER_PASSWORD_SAFETY` เพื่อให้ระบบสร้างบัญชีทั่วไปใหม่เองทุกครั้งที่ยังไม่มี (เหมาะกับโฮสต์ที่ล้างข้อมูลตอนรีสตาร์ต)
 
 ## Quick start (English)
 
@@ -21,7 +21,7 @@ A login-protected Thai/English AI chat assistant with file attachments and a fai
    or `LLM_BACKEND=ollama` with `OLLAMA_URL`.
 2. Run: `pip install -r requirements.txt && ./run.sh`, open `http://localhost:8000`.
 3. Docker: `docker build -t dos-ai . && docker run -p 8000:8000 -v dosdata:/data --env-file .env dos-ai`.
-4. More users: `python manage_users.py add NAME`, or `SIGNUP=on` for a public `/signup` page (off by default).
+4. More users: `python manage_users.py add NAME`, or `SIGNUP=on` for a public `/signup` page (off by default), or `EXTRA_USERS=safety` plus `USER_PASSWORD_SAFETY` to recreate a non-admin account on every start when it is missing (useful when the host wipes `DATA_DIR` on restart).
 
 ## Deploy (Render / Railway / Fly.io / Hugging Face Spaces / VPS)
 
@@ -39,7 +39,7 @@ A login-protected Thai/English AI chat assistant with file attachments and a fai
 | Area | Variables |
 |---|---|
 | Text model | `LLM_BACKEND` (`ollama` / `openai`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `OLLAMA_URL`, `LLM_TIMEOUT` |
-| Admin / accounts | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SIGNUP` (off), `MAX_USERS` |
+| Admin / accounts | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `EXTRA_USERS`, `USER_PASSWORD_<NAME>`, `SIGNUP` (off), `MAX_USERS` |
 | Limits | `RATE_LIMIT_PER_MIN`, `CHAT_RATE_PER_MIN`, `LOGIN_RATE_PER_MIN`, `DAILY_MESSAGE_LIMIT`, `MAX_UPLOAD_MB`, `MAX_BODY_KB` |
 | Optional features | `IMAGE_GEN` (off; needs ComfyUI), `WEB_SEARCH` / `WEB_FETCH` (off), `SAFETY_KB` (on), OCR for scanned PDFs/photos (off: no OCR module is shipped) |
 | Cookies / proxy | `COOKIE_SECURE` (`auto`), `TRUST_PROXY` |
@@ -54,7 +54,7 @@ A login-protected Thai/English AI chat assistant with file attachments and a fai
 
 ## Public-safety notes
 
-- No built-in account or password; the first admin comes from the environment (only while there are no users) or `manage_users.py`.
+- No built-in account or password; the admin comes from the environment (when that account is missing) or `manage_users.py`. Extra non-admin accounts listed in `EXTRA_USERS` are created the same way when missing (password in `USER_PASSWORD_<NAME>`, at least 8 characters).
 - Passwords are salted PBKDF2 hashes; sessions are signed HttpOnly cookies (Secure on https); failed logins are throttled per IP and per name.
 - Per-IP rate limits, request-size and upload-size limits, security headers, no public API docs, and a per-user daily message cap
   (`DAILY_MESSAGE_LIMIT`) so a public site cannot run up your API bill without bound.
@@ -71,3 +71,4 @@ are not part of the public edition.
 
 `python tests/smoke_test.py` starts a fake OpenAI-compatible LLM and the app, then checks login, a chat round trip, the limits.
 `python tests/ollama_backend_test.py` checks the Ollama backend against a fake Ollama.
+`python tests/extra_users_test.py` checks that `EXTRA_USERS` accounts are created, skipped when the password is too short, and left alone if they already exist.
