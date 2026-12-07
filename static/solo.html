@@ -35,7 +35,6 @@ header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var
 .sun{display:none}
 html[data-theme="light"] .sun{display:block}
 html[data-theme="light"] .moon{display:none}
-#who{font-size:12.5px;color:var(--muted);max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #list{flex:1;overflow-y:auto;scroll-behavior:smooth}
 #list>*{width:min(760px,100% - 32px);margin-left:auto;margin-right:auto}
 #list{padding:14px 0 8px;display:flex;flex-direction:column;gap:18px}
@@ -69,7 +68,7 @@ textarea::placeholder{color:var(--muted)}
 #send svg{width:18px;height:18px;fill:var(--accent-fg)}
 .hint{font-size:11.5px;color:var(--muted);text-align:center;padding:6px 0 0;opacity:.8}.credit{font-size:11px;color:var(--muted);text-align:center;padding:4px 0 2px;opacity:.75;letter-spacing:.02em}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:3px solid var(--bg)}
-@media (max-width:640px){header{padding:8px 10px}#who{display:none}.me .bubble{max-width:90%}.hint{display:none}.ghost:not(.icon){padding:6px 9px}}
+@media (max-width:640px){header{padding:8px 10px}.me .bubble{max-width:90%}.hint{display:none}.ghost:not(.icon){padding:6px 9px}}
 .blob{display:block;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.28))}
 .blob .eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
 @keyframes blink{0%,90%,100%{transform:scaleY(1)}
@@ -79,7 +78,6 @@ textarea::placeholder{color:var(--muted)}
 .avatar{width:38px;height:38px;background:none;border:0;border-radius:0;text-transform:none}
 .av{width:30px;height:30px;flex:none;display:inline-flex}
 .av svg,.avatar svg{width:100%;height:100%}
-#meav{width:28px;height:28px}
 .line{display:flex;gap:10px;align-items:flex-start;width:100%}
 .row.me .line{justify-content:flex-end;align-items:flex-end}
 .ai .av{margin-top:2px}
@@ -91,10 +89,8 @@ textarea::placeholder{color:var(--muted)}
 @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @media (prefers-reduced-motion:reduce){.blob .eye,.empty .blob-big{animation:none!important}}
 
-.avbtn{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;transition:transform .15s}
-.avbtn:hover{transform:scale(1.1)}
-.avbtn:focus-visible,.btn:focus-visible,.shapes button:focus-visible,.colors button:focus-visible,.seg button:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
-#who{cursor:pointer}.uav,.aiav{cursor:pointer}
+.btn:focus-visible,.shapes button:focus-visible,.colors button:focus-visible,.seg button:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.uav,.aiav{cursor:pointer}
 .linkbtn{margin-top:14px;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer}
 .linkbtn:hover{background:var(--panel)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -125,7 +121,7 @@ textarea::placeholder{color:var(--muted)}
 .btn:disabled{opacity:.5;cursor:wait}
 .closer{display:block;margin:10px auto 0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
 .pmsg{min-height:18px;margin-top:8px;text-align:center;font-size:13px;color:var(--sys-fg)}
-@media (prefers-reduced-motion:reduce){.prev,.sheet{animation:none!important}.avbtn,.shapes button{transition:none}}
+@media (prefers-reduced-motion:reduce){.prev,.sheet{animation:none!important}.shapes button{transition:none}}
 .seg[hidden]{display:none}
 </style>
 <style id="attach-css">
@@ -204,20 +200,98 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
 .sent-files .ctile.k-xls{background:#1e6b3a}
 .sent-files .ctile.k-image{background:#5a3a8b}
 </style>
+<style id="sidebar-css">
+/* Left sidebar: new chat, search, past chats (kept in this browser), account menu at the bottom. */
+:root{--sb-bg:#111113;--sb-hover:#1c1c1f;--sb-active:#26262a;--sb-w:240px;--sb-blue:#1d6fe8;--sb-orange:#f0701a}
+html[data-theme="light"]{--sb-bg:#f4f4f5;--sb-hover:#e9e9ec;--sb-active:#dedee2}
+.shell{display:flex;height:100vh;height:100dvh;width:100%;overflow:hidden}
+.shell>.app{flex:1;min-width:0;height:100%;width:auto}
+#side{width:var(--sb-w);flex:none;display:flex;flex-direction:column;background:var(--sb-bg);border-right:1px solid var(--line);padding:10px 10px 8px;position:relative;z-index:40;transition:margin-left .2s ease,transform .2s ease}
+.sb-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sbtn{width:36px;height:36px;border:0;background:transparent;color:var(--muted);border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background .15s,color .15s}
+.sbtn:hover{background:var(--sb-hover);color:var(--text)}
+.sbtn svg,.sb-ico{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sb-search{margin:0 0 8px}
+.sb-search[hidden]{display:none}
+.sb-search input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:12px;padding:8px 12px;font:inherit;font-size:14px;outline:none}
+.sb-search input:focus{border-color:var(--muted)}
+.newchat{display:flex;align-items:center;gap:10px;width:100%;border:0;background:var(--sb-hover);color:var(--text);border-radius:999px;padding:7px 14px 7px 8px;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;transition:background .15s}
+.newchat:hover{background:var(--sb-active)}
+.newchat .plus{width:26px;height:26px;border-radius:50%;background:var(--sb-blue);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.newchat .plus svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.sb-head{font-size:12px;color:var(--muted);padding:16px 10px 6px;letter-spacing:.02em}
+#chatlist{flex:1;min-height:0;overflow-y:auto;margin:0 -4px;padding:0 4px}
+#chatlist::-webkit-scrollbar{width:6px}#chatlist::-webkit-scrollbar-thumb{border:0;background:var(--line)}
+.ci{position:relative;display:flex;align-items:center;gap:2px;border-radius:10px;padding:0 4px 0 10px;min-height:36px;cursor:pointer;color:var(--text);font-size:14px;line-height:1.35}
+.ci:hover,.ci:focus-within{background:var(--sb-hover)}
+.ci.on{background:var(--sb-active)}
+.ci .ct{flex:1;min-width:0;padding:8px 0}
+.ci .tt,.ci .sn{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci .sn{font-size:12px;color:var(--muted);margin-top:-4px;padding-bottom:2px}
+.ci .cdel{flex:none;width:28px;height:28px;border:0;background:transparent;color:var(--muted);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;padding:0;transition:opacity .12s,background .12s,color .12s}
+.ci .cdel svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ci:hover .cdel,.ci:focus-within .cdel,.ci.on .cdel{opacity:1}
+.ci .cdel:hover{background:var(--sb-bg);color:#ef4444}
+@media (hover:none){.ci .cdel{opacity:1}}
+.sb-none{color:var(--muted);font-size:13px;padding:8px 10px}
+.sb-user{position:relative;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+#userbtn{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text);border-radius:12px;padding:6px;font:inherit;cursor:pointer;text-align:left}
+#userbtn:hover,#userbtn[aria-expanded=true]{background:var(--sb-hover)}
+.uinit{width:34px;height:34px;border-radius:50%;background:var(--sb-orange);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;flex:none;text-transform:uppercase}
+#sbname{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#usermenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:60}
+#usermenu[hidden]{display:none}
+#usermenu .mi{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text);border-radius:9px;padding:9px 10px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;text-align:left}
+#usermenu .mi[hidden]{display:none}
+#usermenu .mi:hover{background:var(--panel2)}
+#usermenu .mi svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#usermenu .mi.danger{color:#f87171}
+#usermenu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+#scrim{display:none}
+#sbtoast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--accent);color:var(--accent-fg);padding:8px 16px;border-radius:999px;font-size:13.5px;z-index:70;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#sbtoast.show{opacity:1}
+#sideopen{flex:none}
+@media (min-width:761px){body.side-collapsed #side{margin-left:calc(-1 * var(--sb-w))}body:not(.side-collapsed) #sideopen{display:none}}
+@media (max-width:760px){
+  #side{position:fixed;left:0;top:0;bottom:0;width:min(300px,84vw);transform:translateX(-102%);box-shadow:var(--shadow)}
+  body.side-open #side{transform:none}
+  body.side-open #scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:39}
+}
+@media (prefers-reduced-motion:reduce){#side{transition:none}}
+</style>
 </head>
 <body>
+<div class="shell">
+<aside id="side" aria-label="รายการแชท">
+  <div class="sb-top">
+    <button class="sbtn" id="sideclose" type="button" title="ซ่อนแถบด้านข้าง" aria-label="ซ่อนแถบด้านข้าง"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    <button class="sbtn" id="sbsearchbtn" type="button" title="ค้นหาแชท" aria-label="ค้นหาแชท" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
+  </div>
+  <div class="sb-search" id="sbsearchrow" hidden><input id="sbsearch" type="search" placeholder="ค้นหาแชท" aria-label="ค้นหาแชท" autocomplete="off"></div>
+  <button class="newchat" id="newchat" type="button"><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>แชทใหม่</button>
+  <div class="sb-head">แชท</div>
+  <nav id="chatlist" aria-label="แชทที่ผ่านมา"></nav>
+  <div class="sb-user">
+    <div id="usermenu" role="menu" hidden>
+      <button class="mi" id="mepick" type="button" role="menuitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>เปลี่ยนตัวการ์ตูนของฉัน</button>
+      <button class="mi" id="theme" type="button" role="menuitem"><svg class="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>สลับโหมดมืด/สว่าง</button>
+      <a class="mi" id="teamlink" href="/team" role="menuitem" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.3-5 6.5-5s5.7 1.6 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5"/></svg>ทีม AI (แอดมิน)</a>
+      <a class="mi" id="pwlink" href="/password" role="menuitem"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>เปลี่ยนรหัสผ่าน</a>
+      <hr>
+      <button class="mi danger" id="logout" type="button" role="menuitem"><svg viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/></svg>ออกจากระบบ</button>
+    </div>
+    <button id="userbtn" type="button" aria-haspopup="menu" aria-expanded="false" title="บัญชีของฉัน"><span class="uinit" id="uinit">?</span><span id="sbname"></span></button>
+  </div>
+</aside>
+<div id="scrim"></div>
 <div class="app">
   <header>
+    <button class="ghost icon" id="sideopen" type="button" title="เปิดแถบแชท" aria-label="เปิดแถบแชท"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="avatar" id="avatar"></div>
     <div class="who">
       <div class="name" id="name">Dos AI</div>
       <div class="status"><span class="dot" id="dot"></span><span id="status">&#3585;&#3635;&#3621;&#3633;&#3591;&#3648;&#3594;&#3639;&#3656;&#3629;&#3617;&#3605;&#3656;&#3629;...</span></div>
     </div>
-    <button class="ghost icon" id="theme" type="button" title="สลับโหมดมืด/สว่าง" aria-label="สลับโหมดมืดหรือสว่าง"><svg class="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-    <button class="ghost" id="clear" type="button">ล้างแชต</button>
-    <button class="av avbtn" id="meav" type="button" title="เลือกตัวการ์ตูนของคุณ" aria-label="เลือกตัวการ์ตูนของคุณ"></button>
-    <span id="who"></span>
-    <button class="ghost" id="logout" type="button">ออกจากระบบ</button>
   </header>
   <div id="list" aria-live="polite"></div>
   <div class="dock">
@@ -230,6 +304,8 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
   <div class="credit">พัฒนาโดย Mana Barisri · manariq</div>
   </div>
 </div>
+</div>
+<div id="sbtoast" role="status" aria-live="polite"></div>
 <div class="modal" id="picker" role="dialog" aria-modal="true" aria-labelledby="ptitle" aria-hidden="true">
   <div class="sheet">
     <h2 id="ptitle">เลือกตัวการ์ตูนของคุณ</h2>
@@ -253,8 +329,7 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
   var input = document.getElementById('input'), sendBtn = document.getElementById('send');
   var nameEl = document.getElementById('name'), statusEl = document.getElementById('status');
   var dot = document.getElementById('dot'), avatar = document.getElementById('avatar');
-  var clearBtn = document.getElementById('clear');
-  var logoutBtn = document.getElementById('logout'), whoEl = document.getElementById('who'), queued = false, ahead = 0, qinfo = null, qTimer = null;
+  var logoutBtn = document.getElementById('logout'), whoEl = document.getElementById('sbname'), queued = false, ahead = 0, qinfo = null, qTimer = null;
   var CHAT = null, lastId = null, busy = false, timer = null, seen = {}, typingEl = null, healthOk = true, searching = false;
   var streamText = '', streamPhase = '';  /* the answer while it is being written */
   var SHAPES = [{"n": "circle", "b": "<circle cx=\"32\" cy=\"33\" r=\"26\"/>", "e": [38, 26, 48, 26]}, {"n": "hexagon", "b": "<polygon points=\"32.0,9.0 51.9,20.5 51.9,43.5 32.0,55.0 12.1,43.5 12.1,20.5\" stroke-width=\"9\"/>", "e": [38, 26, 47, 26]}, {"n": "flower", "b": "<circle cx=\"49.0\" cy=\"32.0\" r=\"11\"/><circle cx=\"40.5\" cy=\"46.7\" r=\"11\"/><circle cx=\"23.5\" cy=\"46.7\" r=\"11\"/><circle cx=\"15.0\" cy=\"32.0\" r=\"11\"/><circle cx=\"23.5\" cy=\"17.3\" r=\"11\"/><circle cx=\"40.5\" cy=\"17.3\" r=\"11\"/><circle cx=\"32\" cy=\"32\" r=\"17\"/>", "e": [38, 28, 47, 28]}, {"n": "cloud", "b": "<circle cx=\"21\" cy=\"38\" r=\"14\"/><circle cx=\"34\" cy=\"27\" r=\"16\"/><circle cx=\"47\" cy=\"38\" r=\"13\"/><rect x=\"18\" y=\"36\" width=\"30\" height=\"20\" rx=\"10\"/>", "e": [38, 33, 47, 33]}, {"n": "drop", "b": "<path d=\"M32 5C27 14 11 28 11 41a21 21 0 0 0 42 0C53 28 37 14 32 5Z\"/>", "e": [37, 39, 46, 39]}, {"n": "splat", "b": "<polygon points=\"32.0,9.0 38.1,17.2 48.3,15.7 46.8,25.9 55.0,32.0 46.8,38.1 48.3,48.3 38.1,46.8 32.0,55.0 25.9,46.8 15.7,48.3 17.2,38.1 9.0,32.0 17.2,25.9 15.7,15.7 25.9,17.2\" stroke-width=\"7\"/>", "e": [38, 29, 47, 29]}, {"n": "pill", "b": "<rect x=\"14\" y=\"5\" width=\"36\" height=\"54\" rx=\"18\"/>", "e": [37, 23, 45, 23]}, {"n": "squircle", "b": "<rect x=\"8\" y=\"9\" width=\"48\" height=\"48\" rx=\"17\"/>", "e": [38, 27, 47, 27]}], COLORS = ["#f4f4f5", "#a78bfa", "#60a5fa", "#fb923c", "#f87171", "#b08968", "#a1a1aa", "#2dd4bf"], EYE = '#1c1917', ME = '';
@@ -376,7 +451,7 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
   function aiBlob() { var a = curAi(); return blob(a.shape, a.color); }
   function paintAi() { var els = document.querySelectorAll('.aiav, .blob-big, #avatar'), k, h = aiBlob(); for (k = 0; k < els.length; k++) els[k].innerHTML = h; }
   function avSpan(kind) { var s = document.createElement('span'); s.className = 'av ' + (kind === 'me' ? 'uav' : 'aiav'); s.innerHTML = kind === 'me' ? userBlob() : aiBlob(); return s; }
-  function paintMe() { var els = document.querySelectorAll('.uav, #meav'), k, h = userBlob(); for (k = 0; k < els.length; k++) els[k].innerHTML = h; }
+  function paintMe() { var els = document.querySelectorAll('.uav'), k, h = userBlob(); for (k = 0; k < els.length; k++) els[k].innerHTML = h; }
   avatar.innerHTML = aiBlob();
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -459,6 +534,7 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
   function addMsg(m) {
     if (!m || seen[m.id]) return;
     seen[m.id] = true; lastId = m.id;
+    sbRecord(m);
     clearEmpty();
     var stick = nearBottom() || m.role === 'user';
     var cls = m.role === 'user' ? 'me' : (m.role === 'agent' ? 'ai' : 'sys');
@@ -687,14 +763,190 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); send(); });
-  clearBtn.addEventListener('click', function () {
-    if (busy || !CHAT) return;
-    if (!confirm('\u0e25\u0e49\u0e32\u0e07\u0e1b\u0e23\u0e30\u0e27\u0e31\u0e15\u0e34\u0e41\u0e0a\u0e15\u0e17\u0e31\u0e49\u0e07\u0e2b\u0e21\u0e14?')) return;
-    fetch('/api/chats/' + CHAT + '/messages', {method: 'DELETE'}).then(function (r) {
-      if (r.ok) { list.innerHTML = ''; seen = {}; lastId = null; showEmpty(); }
-      else { notice('\u0e25\u0e49\u0e32\u0e07\u0e41\u0e0a\u0e15\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49\u0e43\u0e19\u0e15\u0e2d\u0e19\u0e19\u0e35\u0e49'); }
+  // ---- sidebar: many conversations. The browser keeps them (localStorage, per username) because the free host
+  //      forgets its data on restart; the server room only holds the conversation being continued.
+  var SB = {key: null, data: {v: 1, active: null, convs: []}, q: '', restoring: false};
+  var SB_MAX_CONVS = 100, SB_MAX_MSGS = 200, SB_SEND_MSGS = 30;
+  var sbListEl = document.getElementById('chatlist'), sbToastEl = document.getElementById('sbtoast');
+  var sbSearchRow = document.getElementById('sbsearchrow'), sbSearchIn = document.getElementById('sbsearch');
+  var mobileMQ = window.matchMedia('(max-width:760px)');
+  var ATT_TAIL = /\n\n\(\u0e41\u0e19\u0e1a: [^)]+\)\s*$/;
+  var TRASH_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+  function sbToast(t) { sbToastEl.textContent = t; sbToastEl.classList.add('show'); clearTimeout(sbToast.t); sbToast.t = setTimeout(function () { sbToastEl.classList.remove('show'); }, 2600); }
+  function sbTitleOf(text) { return String(text || '').replace(ATT_TAIL, '').replace(/\s+/g, ' ').trim().slice(0, 80); }
+  function sbConv() { var a = SB.data.active, i; for (i = 0; i < SB.data.convs.length; i++) if (SB.data.convs[i].id === a) return SB.data.convs[i]; return null; }
+  function sbLoad() {
+    SB.data = {v: 1, active: null, convs: []};
+    try {
+      var d = JSON.parse(localStorage.getItem(SB.key) || 'null');
+      if (d && d.convs instanceof Array) {
+        SB.data.convs = d.convs.filter(function (c) { return c && typeof c.id === 'string' && c.messages instanceof Array; });
+        SB.data.active = typeof d.active === 'string' ? d.active : null;
+      }
+    } catch (e) {}
+  }
+  function sbSave() {
+    var c = SB.data.convs;
+    c.sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
+    if (c.length > SB_MAX_CONVS) c.length = SB_MAX_CONVS;
+    for (var tries = 0; tries < 30; tries++) {
+      try { localStorage.setItem(SB.key, JSON.stringify(SB.data)); return; }
+      catch (e) { if (c.length <= 1) return; c.pop(); if (SB.data.active && !sbConv()) SB.data.active = null; }  /* storage full: drop the oldest chat */
+    }
+  }
+  function sbNewConv() {
+    var c = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: '', created: Date.now(), updated: Date.now(), messages: []};
+    SB.data.convs.push(c); SB.data.active = c.id; return c;
+  }
+  function sbRecord(m) {
+    if (!SB.key || SB.restoring || !m || (m.role !== 'user' && m.role !== 'agent')) return;
+    var c = sbConv() || sbNewConv(), i;
+    for (i = 0; i < c.messages.length; i++) if (c.messages[i].id === m.id) return;
+    c.messages.push({id: m.id, role: m.role, text: m.text || '', time: m.time || new Date().toISOString()});
+    if (c.messages.length > SB_MAX_MSGS) c.messages.splice(0, c.messages.length - SB_MAX_MSGS);
+    if (!c.title && m.role === 'user') c.title = sbTitleOf(m.text);
+    c.updated = Date.now();
+    sbSave(); sbRender();
+  }
+  function sbSnippet(c, q) {
+    var i, t, k;
+    for (i = 0; i < c.messages.length; i++) {
+      t = String(c.messages[i].text || '').replace(/\s+/g, ' ');
+      k = t.toLowerCase().indexOf(q);
+      if (k >= 0) return (k > 20 ? '\u2026' : '') + t.slice(Math.max(0, k - 20), k + 50);
+    }
+    return '';
+  }
+  function sbRender() {
+    var q = SB.q.trim().toLowerCase(), list = SB.data.convs.slice().sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); });
+    sbListEl.innerHTML = '';
+    var shown = 0;
+    list.forEach(function (c) {
+      var title = c.title || '\u0e41\u0e0a\u0e17\u0e43\u0e2b\u0e21\u0e48', snip = '';
+      if (q) {
+        if (title.toLowerCase().indexOf(q) < 0) { snip = sbSnippet(c, q); if (!snip) return; }
+      }
+      shown++;
+      var row = document.createElement('div'); row.className = 'ci' + (c.id === SB.data.active ? ' on' : ''); row.setAttribute('data-id', c.id);
+      var ct = document.createElement('div'); ct.className = 'ct'; ct.setAttribute('role', 'button'); ct.tabIndex = 0; ct.title = title;
+      var tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = title; ct.appendChild(tt);
+      if (snip) { var sn = document.createElement('span'); sn.className = 'sn'; sn.textContent = snip; ct.appendChild(sn); }
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'cdel'; del.title = '\u0e25\u0e1a\u0e41\u0e0a\u0e17\u0e19\u0e35\u0e49'; del.setAttribute('aria-label', '\u0e25\u0e1a\u0e41\u0e0a\u0e17\u0e19\u0e35\u0e49'); del.innerHTML = TRASH_SVG;
+      row.appendChild(ct); row.appendChild(del); sbListEl.appendChild(row);
     });
+    if (!shown) {
+      var none = document.createElement('div'); none.className = 'sb-none';
+      none.textContent = q ? '\u0e44\u0e21\u0e48\u0e1e\u0e1a\u0e41\u0e0a\u0e17\u0e17\u0e35\u0e48\u0e04\u0e49\u0e19\u0e2b\u0e32' : '\u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e21\u0e35\u0e41\u0e0a\u0e17';
+      sbListEl.appendChild(none);
+    }
+  }
+  /* put these messages into the server room, so the model continues exactly this conversation */
+  function sbRestoreServer(msgs) {
+    var send = msgs.filter(function (m) { return m.role === 'user' || m.role === 'agent'; }).slice(-SB_SEND_MSGS).map(function (m) { return {id: m.id, role: m.role, text: m.text, time: m.time}; });
+    var body = JSON.stringify({messages: send});
+    while (body.length > 200000 && send.length > 2) { send.shift(); body = JSON.stringify({messages: send}); }
+    return fetch('/api/chats/' + CHAT + '/messages', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: body})
+      .then(function (r) { if (r.status === 409) sbToast('\u0e01\u0e33\u0e25\u0e31\u0e07\u0e15\u0e2d\u0e1a\u0e2d\u0e22\u0e39\u0e48 \u0e23\u0e2d\u0e43\u0e2b\u0e49\u0e15\u0e2d\u0e1a\u0e40\u0e2a\u0e23\u0e47\u0e08\u0e01\u0e48\u0e2d\u0e19\u0e19\u0e30\u0e04\u0e30'); else if (!r.ok) sbToast('\u0e40\u0e1b\u0e25\u0e35\u0e48\u0e22\u0e19\u0e41\u0e0a\u0e17\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49 \u0e25\u0e2d\u0e07\u0e43\u0e2b\u0e21\u0e48\u0e2d\u0e35\u0e01\u0e04\u0e23\u0e31\u0e49\u0e07'); return r.ok; })
+      .catch(function () { sbToast('\u0e40\u0e0a\u0e37\u0e48\u0e2d\u0e21\u0e15\u0e48\u0e2d\u0e40\u0e0b\u0e34\u0e23\u0e4c\u0e1f\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49'); return false; });
+  }
+  function sbShow(msgs) {  /* draw a conversation in the message area */
+    stopPoll(); list.innerHTML = ''; seen = {}; lastId = null; typingEl = null;
+    SB.restoring = true;
+    try { msgs.forEach(addMsg); } finally { SB.restoring = false; }
+    showEmpty(); toBottom();
+  }
+  function sbCloseOverlay() { if (mobileMQ.matches) document.body.classList.remove('side-open'); }
+  function sbSwitch(id) {  /* id = null: a new, empty chat */
+    if (!CHAT) return;
+    if (busy) { sbToast('\u0e01\u0e33\u0e25\u0e31\u0e07\u0e15\u0e2d\u0e1a\u0e2d\u0e22\u0e39\u0e48 \u0e23\u0e2d\u0e43\u0e2b\u0e49\u0e15\u0e2d\u0e1a\u0e40\u0e2a\u0e23\u0e47\u0e08\u0e01\u0e48\u0e2d\u0e19\u0e19\u0e30\u0e04\u0e30'); return; }
+    var c = null, i;
+    if (id) { for (i = 0; i < SB.data.convs.length; i++) if (SB.data.convs[i].id === id) c = SB.data.convs[i]; if (!c) return; }
+    if ((c ? c.id : null) === SB.data.active && (c || !list.querySelector('.row'))) { sbCloseOverlay(); if (!c) input.focus(); return; }
+    sbRestoreServer(c ? c.messages : []).then(function (ok) {
+      if (!ok) return;
+      SB.data.active = c ? c.id : null; sbSave(); sbRender();
+      sbShow(c ? c.messages : []);
+      sbCloseOverlay(); input.focus();
+    });
+  }
+  function sbDelete(id) {
+    var c = null, i;
+    for (i = 0; i < SB.data.convs.length; i++) if (SB.data.convs[i].id === id) c = SB.data.convs[i];
+    if (!c) return;
+    var isActive = c.id === SB.data.active;
+    if (isActive && busy) { sbToast('\u0e01\u0e33\u0e25\u0e31\u0e07\u0e15\u0e2d\u0e1a\u0e2d\u0e22\u0e39\u0e48 \u0e23\u0e2d\u0e43\u0e2b\u0e49\u0e15\u0e2d\u0e1a\u0e40\u0e2a\u0e23\u0e47\u0e08\u0e01\u0e48\u0e2d\u0e19\u0e19\u0e30\u0e04\u0e30'); return; }
+    if (!confirm('\u0e25\u0e1a\u0e41\u0e0a\u0e17 \u201c' + (c.title || '\u0e41\u0e0a\u0e17\u0e43\u0e2b\u0e21\u0e48') + '\u201d \u0e43\u0e0a\u0e48\u0e44\u0e2b\u0e21? \u0e01\u0e39\u0e49\u0e04\u0e37\u0e19\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49')) return;
+    var drop = function () {
+      SB.data.convs = SB.data.convs.filter(function (x) { return x.id !== id; });
+      if (isActive) SB.data.active = null;
+      sbSave(); sbRender();
+      if (isActive) sbShow([]);
+    };
+    if (isActive) sbRestoreServer([]).then(function (ok) { if (ok) drop(); }); else drop();
+  }
+  /* first load: line the saved conversations up with what the server still holds */
+  function sbBoot(serverMsgs) {
+    sbLoad();
+    var S = (serverMsgs || []).filter(function (m) { return m.role === 'user' || m.role === 'agent'; }), shown = [], c = null, i, j;
+    if (S.length) {
+      for (i = S.length - 1; i >= 0 && !c; i--) {
+        for (j = 0; j < SB.data.convs.length && !c; j++) if (SB.data.convs[j].messages.some(function (x) { return x.id === S[i].id; })) c = SB.data.convs[j];
+      }
+      if (!c) c = sbNewConv();
+      var have = {}; c.messages.forEach(function (x) { have[x.id] = true; });
+      S.forEach(function (m) { if (!have[m.id]) c.messages.push({id: m.id, role: m.role, text: m.text || '', time: m.time}); });
+      if (c.messages.length > SB_MAX_MSGS) c.messages.splice(0, c.messages.length - SB_MAX_MSGS);
+      if (!c.title) { for (i = 0; i < c.messages.length; i++) if (c.messages[i].role === 'user') { c.title = sbTitleOf(c.messages[i].text); break; } }
+      c.updated = Math.max(c.updated || 0, Date.now() - 1);
+      SB.data.active = c.id; shown = c.messages;
+      sbSave(); sbRender();
+      return Promise.resolve(shown);
+    }
+    c = sbConv();
+    sbRender();
+    if (c && c.messages.length) {  /* the server forgot (restart or sleep): give it this conversation back */
+      shown = c.messages; sbRender();
+      return sbRestoreServer(c.messages).then(function () { return shown; });
+    }
+    SB.data.active = null; sbSave();
+    return Promise.resolve([]);
+  }
+  // sidebar controls
+  function sbCollapsed() { return document.body.classList.contains('side-collapsed'); }
+  document.getElementById('sideclose').addEventListener('click', function () {
+    if (mobileMQ.matches) document.body.classList.remove('side-open');
+    else { document.body.classList.add('side-collapsed'); try { localStorage.setItem('dosai-side', '0'); } catch (e) {} }
   });
+  document.getElementById('sideopen').addEventListener('click', function () {
+    if (mobileMQ.matches) document.body.classList.add('side-open');
+    else { document.body.classList.remove('side-collapsed'); try { localStorage.setItem('dosai-side', '1'); } catch (e) {} }
+  });
+  document.getElementById('scrim').addEventListener('click', function () { document.body.classList.remove('side-open'); });
+  try { if (localStorage.getItem('dosai-side') === '0') document.body.classList.add('side-collapsed'); } catch (e) {}
+  document.getElementById('newchat').addEventListener('click', function () { sbSwitch(null); });
+  document.getElementById('sbsearchbtn').addEventListener('click', function () {
+    var open = sbSearchRow.hasAttribute('hidden');
+    if (open) { sbSearchRow.removeAttribute('hidden'); sbSearchIn.focus(); }
+    else { sbSearchRow.setAttribute('hidden', ''); sbSearchIn.value = ''; SB.q = ''; sbRender(); }
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  sbSearchIn.addEventListener('input', function () { SB.q = sbSearchIn.value; sbRender(); });
+  sbSearchIn.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.getElementById('sbsearchbtn').click(); });
+  sbListEl.addEventListener('click', function (e) {
+    var row = e.target.closest('.ci'); if (!row) return;
+    var id = row.getAttribute('data-id');
+    if (e.target.closest('.cdel')) sbDelete(id); else sbSwitch(id);
+  });
+  sbListEl.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('ct')) { e.preventDefault(); sbSwitch(e.target.parentNode.getAttribute('data-id')); }
+  });
+  // account menu
+  var userBtn = document.getElementById('userbtn'), userMenu = document.getElementById('usermenu');
+  function menuOpen(o) { if (o) userMenu.removeAttribute('hidden'); else userMenu.setAttribute('hidden', ''); userBtn.setAttribute('aria-expanded', o ? 'true' : 'false'); }
+  userBtn.addEventListener('click', function (e) { e.stopPropagation(); menuOpen(userMenu.hasAttribute('hidden')); });
+  userMenu.addEventListener('click', function (e) { if (e.target.closest('.mi')) menuOpen(false); });
+  document.addEventListener('click', function (e) { if (!userMenu.hasAttribute('hidden') && !e.target.closest('.sb-user')) menuOpen(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !userMenu.hasAttribute('hidden')) { menuOpen(false); userBtn.focus(); } });
 
   function init() {
     fetch('/api/health').then(function (r) { return r.json(); })
@@ -706,11 +958,15 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
       if (!pick) { notice('\u0e44\u0e21\u0e48\u0e1e\u0e1a\u0e2b\u0e49\u0e2d\u0e07\u0e41\u0e0a\u0e15'); return; }
       CHAT = pick.id; nameEl.textContent = pick.title || 'Dos AI';
       document.title = nameEl.textContent;
-      return fetch('/api/chats/' + CHAT + '/messages').then(function (r) { return r.json(); }).then(function (m) {
-        (m.messages || []).forEach(addMsg);
-        showEmpty(); toBottom();
-        if (m.busy) { setBusy(true); startPoll(); } else { setBusy(false); }
-        input.focus();
+      return meReady.then(function () {
+        return fetch('/api/chats/' + CHAT + '/messages').then(function (r) { return r.json(); }).then(function (m) {
+          SB.key = 'dosai-chats:' + (ME || 'user');
+          return sbBoot(m.messages || []).then(function (msgs) {
+            sbShow(msgs);
+            if (m.busy) { setBusy(true); startPoll(); } else { setBusy(false); }
+            input.focus();
+          });
+        });
       });
     }).catch(function () { statusEl.textContent = '\u0e40\u0e0a\u0e37\u0e48\u0e2d\u0e21\u0e15\u0e48\u0e2d\u0e40\u0e0b\u0e34\u0e23\u0e4c\u0e1f\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49'; dot.className = 'dot bad'; });
   }
@@ -725,7 +981,7 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
     var go = function () { location.href = '/login'; };
     fetch('/logout', {method: 'POST', redirect: 'manual'}).then(go, go);
   });
-  fetch('/api/me').then(function (r) { return r.json(); }).then(function (m) { whoEl.textContent = m.name || ''; ME = m.name || ''; ROLE = m.role || ''; MY = m.avatar || null; AI_AV = m.ai_avatar || null; paintMe(); paintAi(); }).catch(function () {});
+  var meReady = fetch('/api/me').then(function (r) { return r.json(); }).then(function (m) { whoEl.textContent = m.name || ''; ME = m.name || ''; ROLE = m.role || ''; MY = m.avatar || null; AI_AV = m.ai_avatar || null; document.getElementById('uinit').textContent = (ME.trim().charAt(0) || '?'); if (ROLE === 'admin') document.getElementById('teamlink').removeAttribute('hidden'); paintMe(); paintAi(); }).catch(function () {});
 
   // ---- character picker ----
   var modal = document.getElementById('picker'), pprev = document.getElementById('pprev'), pshapes = document.getElementById('pshapes');
@@ -804,8 +1060,7 @@ html[data-theme="light"] #send:disabled{background:#e4e4e7;color:#a1a1aa}
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   });
-  document.getElementById('meav').addEventListener('click', function () { openPicker('me'); });
-  whoEl.addEventListener('click', function () { openPicker('me'); });
+  document.getElementById('mepick').addEventListener('click', function () { openPicker('me'); });
   document.getElementById('avatar').addEventListener('click', function () { if (ROLE === 'admin') openPicker('ai'); });
   list.addEventListener('click', function (e) {
     if (e.target.closest('#pickempty') || e.target.closest('.uav')) openPicker('me');
