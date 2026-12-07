@@ -1,0 +1,170 @@
+/* Dos AI · มุมมอง "สมอง" ของทีม AI (ใช้คู่กับ brain.js)
+   ไม่แตะ class ของมุมมองออฟฟิศ ทุกอย่างอยู่ในไฟล์นี้ ไม่ใช้ไฟล์หรือ CDN ภายนอก */
+
+/* ---------- ปุ่มสลับ ออฟฟิศ / สมอง ---------- */
+.view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgba(3, 6, 16, .55);
+}
+.vt-btn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 13px/1.2 "Sarabun", system-ui, sans-serif;
+  transition: background .2s, color .2s, box-shadow .2s;
+}
+.vt-btn:hover { color: var(--ink); }
+.vt-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.vt-btn.is-active {
+  color: #06101f;
+  background: linear-gradient(135deg, #a78bfa, #22d3ee);
+  box-shadow: 0 0 14px -2px rgba(34, 211, 238, .55);
+}
+.view-hint { flex-basis: 100%; margin-top: -6px; }
+@media (min-width: 700px) { .view-hint { flex-basis: auto; margin-top: 0; } }
+
+/* ---------- เวทีสมอง ---------- */
+.brain-view {
+  container: brainv / inline-size;
+  position: relative;
+  display: grid;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  background-color: #060a1c;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(139, 92, 246, .16), transparent 62%),
+    radial-gradient(ellipse at 50% 110%, rgba(34, 211, 238, .08), transparent 55%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .4), 0 22px 50px -26px rgba(0, 0, 0, .95);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.brain-stage {
+  grid-area: 1 / 1;
+  position: relative;
+  aspect-ratio: 1000 / 460;
+  width: 100%;
+}
+.brain-svg, .brain-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.brain-canvas { pointer-events: none; }
+.brain-svg { overflow: visible; }
+
+.b-base { fill: #0a1030; }
+.b-outline-glow { fill: none; stroke: rgba(139, 92, 246, .28); stroke-width: 9; stroke-linejoin: round; }
+.b-outline { fill: none; stroke: rgba(196, 210, 255, .62); stroke-width: 2; stroke-linejoin: round; }
+.b-gyri { fill: none; stroke: rgba(170, 190, 255, .27); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.b-sulcus-dark { fill: none; stroke: rgba(4, 6, 18, .75); stroke-width: 4; stroke-linecap: round; }
+.b-sulcus-lite { fill: none; stroke: rgba(196, 210, 255, .3); stroke-width: 1; stroke-linecap: round; }
+.b-stripes { fill: none; stroke: rgba(170, 190, 255, .22); stroke-width: 1.4; }
+
+/* ส่วนของสมองที่กดได้ (หนึ่งส่วน = AI หนึ่งตัว) */
+.b-region { cursor: pointer; outline: none; }
+.b-region .fill { fill: var(--c); fill-opacity: .17; transition: fill-opacity .35s; }
+.b-region .edge { fill: none; stroke: var(--c); stroke-opacity: .4; stroke-width: 2; transition: stroke-opacity .35s, stroke-width .35s; }
+.b-region .halo { fill: none; stroke: var(--c); stroke-opacity: 0; stroke-width: 16; transition: stroke-opacity .35s; }
+.b-region:hover .fill { fill-opacity: .3; }
+.b-region:hover .edge { stroke-opacity: .7; }
+.b-region:focus-visible .edge { stroke-opacity: 1; stroke-width: 4; }
+.b-region.is-selected .edge { stroke-opacity: .95; stroke-width: 3.5; }
+.b-region.is-selected .fill { fill-opacity: .26; }
+.b-region.is-working .fill { fill-opacity: .46; animation: b-fill 1.5s ease-in-out infinite; }
+.b-region.is-working .edge { stroke-opacity: 1; stroke-width: 3.5; }
+.b-region.is-working .halo { stroke-opacity: .28; animation: b-halo 1.5s ease-in-out infinite; }
+.b-region.is-delivered .fill { fill: #34d399; fill-opacity: .3; }
+.b-region.is-delivered .edge { stroke: #34d399; stroke-opacity: .85; }
+.b-region.is-error .fill { fill: #f87171; fill-opacity: .36; }
+.b-region.is-error .edge { stroke: #f87171; stroke-opacity: .95; }
+.b-region.is-hit .fill { animation: b-hit .7s ease-out 1; }
+.b-region.is-off { cursor: default; }
+.b-region.is-off .fill { fill: #64748b; fill-opacity: .1; }
+.b-region.is-off .edge { stroke: #64748b; stroke-opacity: .3; stroke-dasharray: 5 5; }
+.b-region.is-off:hover .fill { fill-opacity: .14; }
+@keyframes b-fill { 0%, 100% { fill-opacity: .3; } 50% { fill-opacity: .6; } }
+@keyframes b-halo { 0%, 100% { stroke-opacity: .12; } 50% { stroke-opacity: .42; } }
+@keyframes b-hit { 0% { fill-opacity: .85; } 100% { fill-opacity: .17; } }
+
+/* เส้นใยประสาท (axon) */
+.b-axon { fill: none; stroke: rgba(190, 210, 255, .2); stroke-width: 1.6; stroke-dasharray: 2 5; stroke-linecap: round; transition: stroke .3s, stroke-opacity .3s; }
+.b-axon.is-lit { stroke: #67e8f9; stroke-opacity: .5; stroke-dasharray: none; stroke-width: 1.8; }
+.b-node { fill: rgba(196, 210, 255, .5); }
+.b-leader { fill: none; stroke: rgba(196, 210, 255, .32); stroke-width: 1; stroke-dasharray: 3 4; }
+.b-leader.is-sel { stroke: rgba(255, 255, 255, .75); stroke-dasharray: none; }
+
+/* ป้ายชื่อ */
+.brain-chips { grid-area: 1 / 1; position: relative; pointer-events: none; z-index: 2; }
+.b-chip {
+  --c: #94a3b8;
+  appearance: none;
+  position: absolute;
+  width: 20%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  padding: .55em .7em .6em;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: rgba(7, 11, 30, .82);
+  color: var(--ink);
+  font: 400 clamp(10px, 1.7cqw, 13px)/1.35 "Sarabun", system-ui, sans-serif;
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .9);
+  transition: border-color .25s, box-shadow .25s, background .25s;
+}
+.b-chip:hover { background: rgba(14, 20, 48, .92); }
+.b-chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.b-chip.is-selected { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 18px -4px var(--c); }
+.b-chip.is-working { border-color: var(--c); box-shadow: 0 0 22px -3px var(--c); }
+.b-chip .nm { display: flex; align-items: center; gap: .45em; font-weight: 700; font-size: 1.08em; color: var(--c); }
+.b-chip .nm i { flex: none; width: .6em; height: .6em; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.b-chip .rg { display: block; color: var(--ink-2); }
+.b-chip .fn { white-space: nowrap; }
+.b-chip .ex { display: block; color: var(--cyan); font-size: .95em; }
+.b-chip .st { display: block; margin-top: .15em; color: var(--muted); font-size: .95em; }
+.b-chip.is-working .st { color: var(--amber); font-weight: 700; }
+.b-chip.is-working .nm i { animation: b-dot 1s ease-in-out infinite; }
+.b-chip.is-delivered .st { color: var(--ok); }
+.b-chip.is-error { border-color: var(--warn); }
+.b-chip.is-error .st { color: var(--warn); }
+.b-chip.is-off { opacity: .55; border-style: dashed; }
+@keyframes b-dot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.6); opacity: .6; } }
+
+.brain-caption .one { display: block; margin-top: 2px; color: var(--ink-2); }
+.brain-caption {
+  grid-area: 2 / 1;
+  margin: 0;
+  padding: 0 14px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  position: relative;
+  z-index: 2;
+}
+
+/* จอแคบ: ป้ายชื่อย้ายลงมาเป็นรายการใต้ภาพสมอง */
+@container brainv (max-width: 560px) {
+  .brain-chips {
+    grid-area: 2 / 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 10px 6px;
+  }
+  .brain-caption .one { display: block; margin-top: 2px; color: var(--ink-2); }
+.brain-caption { grid-area: 3 / 1; }
+  .brain-stage { aspect-ratio: 1000 / 420; }
+  .b-chip { position: static; transform: none; width: auto; font-size: 12.5px; }
+  .b-leader { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .b-region.is-working .fill, .b-region.is-working .halo, .b-region.is-hit .fill, .b-chip.is-working .nm i { animation: none; }
+  .b-region.is-working .halo { stroke-opacity: .25; }
+}

@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/layout-v2.css">
+  <link rel="stylesheet" href="/static/brain.css">
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -16,9 +17,9 @@
 
   <header class="hero">
     <div class="hero-text">
-      <p class="label">A LITTLE OFFICE, BIG IDEAS</p>
-      <h1>ออฟฟิศเล็ก ๆ ของทีม AI</h1>
-      <p class="sub">มอบหมายงาน แล้วให้ทีมช่วยกันสร้างผลงาน ทุกอย่างทำงานอยู่ในเครื่องของคุณ</p>
+      <p class="label">ONE BRAIN, BIG IDEAS</p>
+      <h1>สมองของ Dos AI</h1>
+      <p class="sub">สมองเดียวที่เฝ้าระวัง คิด จำ ลงมือ และตรวจทานเอง ใช้โมเดลเดียวกันทุกขั้น โจทย์ง่ายเรียกโมเดลครั้งเดียว</p>
     </div>
     <div class="chips">
       <span class="chip" id="chip-llm">โมเดลข้อความ: กำลังตรวจสอบ</span>
@@ -38,10 +39,14 @@
     <!-- Office -->
     <section class="panel office-panel">
       <div class="panel-head">
-        <div><p class="label">OFFICE</p><h2>ห้องทำงานของทีม</h2></div>
-        <span class="muted small">คลิกโต๊ะเพื่อดูรายละเอียด</span>
+        <div><p class="label" id="view-label">ONE BRAIN</p><h2 id="view-title">สมองของ Dos AI</h2></div>
+        <div class="view-toggle" role="group" aria-label="เลือกมุมมอง">
+          <button type="button" class="vt-btn" data-view="office" aria-pressed="false">ออฟฟิศ</button>
+          <button type="button" class="vt-btn is-active" data-view="brain" aria-pressed="true">สมอง</button>
+        </div>
+        <span class="muted small view-hint" id="view-hint">คลิกส่วนของสมองเพื่อดูรายละเอียด</span>
       </div>
-      <div class="office" id="office">
+      <div class="office" id="office" hidden>
         <span class="spark" style="--x:12%;--y:34%;--d:0s"></span>
         <span class="spark" style="--x:27%;--y:72%;--d:1.2s"></span>
         <span class="spark" style="--x:48%;--y:90%;--d:2.4s"></span>
@@ -63,7 +68,7 @@
 
         <div class="desk" data-agent="researcher" style="--x:6%;--y:20%;--c:#60a5fa;--hair:#2a2140">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Researcher</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>ความจำ</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
@@ -71,7 +76,7 @@
         </div>
         <div class="desk" data-agent="manager" style="--x:39%;--y:15%;--c:#fbbf24;--hair:#3b2a1e">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Manager</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>คิด/วางแผน</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
@@ -79,7 +84,7 @@
         </div>
         <div class="desk" data-agent="reviewer" style="--x:72%;--y:20%;--c:#a78bfa;--hair:#1f1b2e">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Reviewer</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>ตรวจทาน</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
@@ -87,7 +92,7 @@
         </div>
         <div class="desk" data-agent="developer" style="--x:6%;--y:60%;--c:#34d399;--hair:#2b1d14">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Developer</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>ลงมือทำ</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
@@ -95,7 +100,7 @@
         </div>
         <div class="desk" data-agent="security" style="--x:39%;--y:60%;--c:#94a3b8;--hair:#1e293b">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Security</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>เฝ้าระวัง</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
@@ -103,42 +108,43 @@
         </div>
         <div class="desk" data-agent="artist" style="--x:72%;--y:60%;--c:#f472b6;--hair:#5a3a25">
           <div class="bubble"></div>
-          <div class="nameplate"><b>Artist</b><small class="st">พร้อมรับงาน</small></div>
+          <div class="nameplate"><b>สร้างภาพ</b><small class="st">พร้อมรับงาน</small></div>
           <div class="monitor"><div class="screen"></div></div>
           <div class="keys"></div>
           <div class="desk-top"></div>
           <div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div>
         </div>
       </div>
+      <div class="brain-view" id="brain-view"></div>
     </section>
 
     <!-- Selected agent -->
     <aside class="panel agent-panel">
-      <p class="label">AGENT</p>
+      <p class="label">BRAIN FUNCTION</p>
       <div class="agent-hero">
         <div class="avatar" id="ag-avatar"><div class="sprite"><i class="hair"></i><i class="face"></i><i class="shirt"></i><i class="arm l"></i><i class="arm r"></i></div></div>
         <div class="agent-meta">
-          <h2 id="ag-name">Manager</h2>
-          <p class="muted small" id="ag-label">ผู้จัดการ</p>
+          <h2 id="ag-name">คิด/วางแผน</h2>
+          <p class="muted small" id="ag-label">กลีบหน้า</p>
           <span class="pill pill-idle" id="ag-status">พร้อมรับงาน</span>
         </div>
       </div>
       <p class="muted small" id="ag-role"></p>
       <div class="model-pick">
-        <label class="field-label" for="ag-model">โมเดลข้อความของ agent นี้</label>
+        <label class="field-label" for="ag-model">โมเดลของสมอง (ใช้ทุกส่วน)</label>
         <select id="ag-model"></select>
         <p class="muted small" id="ag-model-note"></p>
       </div>
-      <h3>งานที่กำลังทำ</h3>
-      <div class="box" id="ag-task">ยังไม่มีงานในมือ</div>
-      <h3>ข้อความล่าสุดจากคนนี้</h3>
+      <h3>กำลังทำอะไร</h3>
+      <div class="box" id="ag-task">ยังไม่มีงานในส่วนนี้</div>
+      <h3>ผลล่าสุดจากส่วนนี้</h3>
       <div class="box box-scroll" id="ag-last">ยังไม่มีข้อความ</div>
     </aside>
 
     <!-- Journal -->
     <section class="panel journal-panel">
       <div class="panel-head">
-        <div><p class="label">TEAM JOURNAL</p><h2>ความเคลื่อนไหวของทีม</h2></div>
+        <div><p class="label">BRAIN JOURNAL</p><h2>ความเคลื่อนไหวของสมอง</h2></div>
       </div>
       <ol class="journal" id="journal"><li class="muted empty">ยังไม่มีความเคลื่อนไหว</li></ol>
     </section>
@@ -148,11 +154,11 @@
     <!-- Request -->
     <section class="panel request-panel">
       <div class="panel-head">
-        <div><p class="label">LET'S MAKE SOMETHING</p><h2>วันนี้ให้ทีมช่วยอะไรดี?</h2></div>
+        <div><p class="label">LET'S MAKE SOMETHING</p><h2>วันนี้ให้ Dos AI ช่วยอะไรดี?</h2></div>
         <span class="pill pill-busy" id="busy-chip" hidden>กำลังทำงาน</span>
       </div>
       <div class="tabs">
-        <button type="button" class="tab is-active" data-mode="assign">มอบหมายงานให้ทีม</button>
+        <button type="button" class="tab is-active" data-mode="assign">สั่งงานสมอง</button>
         <button type="button" class="tab" data-mode="image">สร้างภาพ</button>
         <button type="button" class="tab tab-report" data-mode="report">ดูงานก่อนหน้า</button>
       </div>
@@ -187,17 +193,17 @@
     <!-- Team memory: lessons the team keeps, and advice waiting for your approval -->
     <section class="panel team-panel">
       <div class="panel-head">
-        <div><p class="label">TEAM MEMORY</p><h2>บทเรียนและการพัฒนาทีม</h2></div>
-        <button type="button" class="btn-ghost" id="review-btn">ให้ Developer ทบทวนบทเรียน</button>
+        <div><p class="label">BRAIN MEMORY</p><h2>บทเรียนและการพัฒนาสมอง</h2></div>
+        <button type="button" class="btn-ghost" id="review-btn">ให้สมองทบทวนบทเรียน</button>
       </div>
       <p class="muted small" id="review-note"></p>
       <div class="team-grid">
         <div>
-          <h3>บทเรียนที่ทีมจำไว้</h3>
+          <h3>บทเรียนที่สมองจำไว้</h3>
           <ul class="lessons" id="lessons"></ul>
         </div>
         <div>
-          <h3>ข้อเสนอจาก Developer</h3>
+          <h3>ข้อเสนอจากการทบทวน</h3>
           <ul class="proposals" id="proposals"></ul>
         </div>
       </div>
@@ -218,6 +224,7 @@
     <span>Ollama + ComfyUI ทำงานบนเครื่องของคุณ</span>
   </footer>
 
+  <script src="/static/brain.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

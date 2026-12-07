@@ -6,19 +6,20 @@
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   const STATUS_TH = { queued: "รอคิว", running: "กำลังทำงาน", done: "เสร็จแล้ว", error: "ล้มเหลว" };
-  const KIND_TH = { image: "สร้างภาพ", assign: "มอบหมายงาน" };
+  const KIND_TH = { image: "สร้างภาพ", assign: "สั่งงานสมอง" };
+  const ROUTE_TH = { simple: "โจทย์ง่าย", complex: "โจทย์ซับซ้อน", image: "โจทย์ภาพ" };
   const SOURCE_TH = { reviewer: "จาก Reviewer", "user-up": "คุณให้ 👍", "user-down": "คุณให้ปรับ" };
   const PROPOSAL_TH = { pending: "รอการอนุมัติ", approved: "ใช้แล้ว", rejected: "ไม่ใช้" };
   const MODES = {
     assign: {
-      label: "มอบหมายอะไรให้ทีม?",
+      label: "ให้ Dos AI ช่วยอะไรดี?",
       placeholder: "เช่น ช่วยหาข้อมูลเรื่อง ... แล้วเขียนตัวอย่างโค้ดสั้น ๆ",
-      hint: "Manager แตกงาน → Researcher / Developer ทำ → Reviewer ตรวจ → Manager สรุป",
+      hint: "เฝ้าระวัง → คิด → ความจำ/ค้นเว็บ → ลงมือทำ → ตรวจทาน (โจทย์ง่ายเรียกโมเดลครั้งเดียว ซับซ้อนไม่เกิน 3 ครั้ง)",
     },
     image: {
       label: "อธิบายภาพที่ต้องการ",
       placeholder: "เช่น ไก่การ์ตูนน่ารัก ยืนในฟาร์มตอนเช้า สีสดใส",
-      hint: "Manager ทำบริฟ → Artist สร้างภาพด้วย ComfyUI ในเครื่อง",
+      hint: "คิดภาพและเขียนพรอมป์ในครั้งเดียว → สมองน้อยสร้างภาพด้วย ComfyUI",
     },
     report: {
       label: "",
@@ -48,7 +49,8 @@
   ));
   const formatTime = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
   const agentById = (id) => state?.agents.find((a) => a.id === id);
-  const agentName = (id) => agentById(id)?.name ?? "System";
+  // หน้า /team แสดงชื่อหน้าที่ของสมอง (brain_name) แทนชื่อ agent เดิม
+  const agentName = (id) => agentById(id)?.brain_name ?? agentById(id)?.name ?? "สมอง";
   const agentColor = (id) => agentById(id)?.color ?? "#9a9a9a";
 
   async function api(path, options = {}) {
@@ -75,8 +77,10 @@
       desk.classList.toggle("is-error", agent.status === "error");
       desk.classList.toggle("is-selected", agent.id === selectedAgent);
       desk.querySelector(".st").textContent = agent.status_text;
-      desk.title = agent.task ? `${agent.name}: ${agent.task}` : agent.role;
+      desk.title = agent.task ? `${agentName(agent.id)}: ${agent.task}` : (agent.brain_role || agent.role);
     }
+    // the brain view (brain.js) reads the same state, so both views always agree
+    document.dispatchEvent(new CustomEvent("dosai:state", { detail: { state, selected: selectedAgent } }));
   }
 
   function renderAgent() {
@@ -85,18 +89,20 @@
     $("#ag-avatar").style.setProperty("--c", agent.color);
     $("#ag-avatar").dataset.agent = agent.id;
     $("#ag-avatar").classList.toggle("is-working", agent.status === "working");
-    $("#ag-name").textContent = agent.name;
-    $("#ag-label").textContent = agent.label;
-    $("#ag-role").textContent = agent.role;
+    $("#ag-name").textContent = agentName(agent.id);
+    $("#ag-label").textContent = agent.brain_label || agent.label;
+    const doms = (state.brain?.domains || []).map((d) => ({ safety: "จป.", envi: "สิ่งแวดล้อม" }[d] || d));
+    const extra = agent.id === "researcher" && doms.length ? ` · ความรู้ที่ใช้ล่าสุด: ${doms.join(" + ")}` : "";
+    $("#ag-role").textContent = (agent.brain_role || agent.role) + extra;
     const statusEl = $("#ag-status");
     statusEl.textContent = agent.status_text;
     statusEl.classList.toggle("is-bad", agent.status === "error");
-    $("#ag-task").textContent = agent.task || "ยังไม่มีงานในมือ";
+    $("#ag-task").textContent = agent.task || "ยังไม่มีงานในส่วนนี้";
     renderModelPick(agent);
     const lastStep = currentJob?.steps?.filter((s) => s.agent === agent.id).pop();
     $("#ag-last").textContent = lastStep
       ? `${lastStep.action}\n${(lastStep.output || "").slice(0, 400)}`.trim()
-      : "ยังไม่มีข้อความ";
+      : "ยังไม่มีผลจากส่วนนี้";
   }
 
   // ---------- cursor spotlight: each panel lights up where the pointer is ----------
@@ -139,6 +145,10 @@
     const sel = $("#ag-model");
     const note = $("#ag-model-note");
     if (!sel || !state || !agent) return;
+    // สมองเดียวใช้โมเดลเดียว: ตั้งค่าได้ที่ส่วน "คิด/วางแผน" และใช้กับทุกส่วน
+    const pickBox = sel.closest(".model-pick");
+    if (pickBox) pickBox.hidden = agent.id !== "manager";
+    if (agent.id !== "manager") return;
     const names = models?.models ?? [];
     const extra = agent.custom_model && !names.includes(agent.model) ? [agent.model] : [];
     const all = [...names, ...extra];
@@ -154,7 +164,7 @@
     if (document.activeElement !== sel) sel.value = agent.custom_model ? agent.model : "";
     const problem = modelError || models?.error || "";
     note.textContent = problem || (agent.custom_model
-      ? `${agent.name} ใช้ ${agent.model} (ตั้งค่าเฉพาะ agent นี้)`
+      ? `สมองใช้ ${agent.model} ในทุกส่วน (ตั้งค่าเอง)`
       : "ใช้ค่าเริ่มต้นของระบบ เลือกโมเดลอื่นได้จากรายการด้านบน");
     note.classList.toggle("is-bad", Boolean(problem));
   }
@@ -271,12 +281,12 @@
       let html = `
         <div class="meta">
           <span class="${chipClass}">${esc(STATUS_TH[job.status] || job.status)}</span>
-          <span class="muted">${esc(KIND_TH[job.kind] || job.kind)} · ${esc(formatTime(job.created_at))}</span>
+          <span class="muted">${esc(KIND_TH[job.kind] || job.kind)} · ${esc(formatTime(job.created_at))}${job.route ? " · " + esc(ROUTE_TH[job.route] || job.route) : ""}${job.calls ? ` · เรียกโมเดล ${esc(job.calls)} ครั้ง` : ""}</span>
         </div>
         <p class="prompt-echo"><b>โจทย์:</b> ${esc(job.prompt)}</p>`;
       if (job.status === "queued") html += '<p class="muted">รอคิวอยู่ ระบบจะเริ่มเมื่องานก่อนหน้าเสร็จ</p>';
-      if (job.status === "running") html += '<p class="muted">ทีมกำลังทำงาน...</p>';
-      if (job.image) html += `<img class="result-img" src="${esc(job.image)}" alt="ภาพที่ทีมสร้าง">`;
+      if (job.status === "running") html += '<p class="muted">สมองกำลังทำงาน...</p>';
+      if (job.image) html += `<img class="result-img" src="${esc(job.image)}" alt="ภาพที่สมองสร้าง">`;
       if (job.error) html += `<div class="error">${esc(job.error)}</div>`;
       if (job.result) html += `<pre class="result-text">${esc(job.result)}</pre>`;
       if (job.status === "done") html += ratingHtml(job);
@@ -463,7 +473,7 @@
   function renderLessons() {
     const list = $("#lessons");
     if (!state.lessons.length) {
-      list.innerHTML = '<li class="muted">ยังไม่มีบทเรียน ทีมจะจำจากงานที่เสร็จและจากคะแนนของคุณ</li>';
+      list.innerHTML = '<li class="muted">ยังไม่มีบทเรียน สมองจะจำจากงานที่เสร็จและจากคะแนนของคุณ</li>';
       return;
     }
     list.innerHTML = state.lessons.map((l) => `
@@ -481,8 +491,8 @@
     const busy = review.status === "queued" || review.status === "running";
     $("#review-btn").disabled = busy || !state.lessons.length;
     const notes = {
-      queued: "รอให้งานก่อนหน้าเสร็จ แล้ว Developer จะเริ่มทบทวน",
-      running: "Developer กำลังทบทวนบทเรียน...",
+      queued: "รอให้งานก่อนหน้าเสร็จ แล้วสมองจะเริ่มทบทวน",
+      running: "สมองกำลังทบทวนบทเรียน...",
       error: `ทบทวนไม่สำเร็จ: ${review.error}`,
       done: "เสนอแล้ว ข้อเสนอที่ยังไม่อนุมัติจะยังไม่ถูกใช้",
     };
@@ -491,7 +501,7 @@
 
     const list = $("#proposals");
     if (!state.proposals.length) {
-      list.innerHTML = '<li class="muted">ยังไม่มีข้อเสนอ กดปุ่มด้านบนเพื่อให้ Developer ทบทวนบทเรียน</li>';
+      list.innerHTML = '<li class="muted">ยังไม่มีข้อเสนอ กดปุ่มด้านบนเพื่อให้สมองทบทวนบทเรียน</li>';
       return;
     }
     list.innerHTML = state.proposals.map((p) => {
@@ -562,6 +572,7 @@
       const h = await api("/api/health");
       setChip("#chip-llm", h.llm.ok, `โมเดลข้อความ: ${h.llm.model}`, h.llm.error);
       setChip("#chip-img", h.image.ok, `ComfyUI: ${h.image.ckpt}`, h.image.error);
+      document.dispatchEvent(new CustomEvent("dosai:health", { detail: h }));
       $("#model-line").textContent = [
         h.llm.ok ? "โมเดลข้อความพร้อมใช้งาน" : (h.llm.error || "โมเดลข้อความยังไม่พร้อม"),
         h.image.ok ? "ComfyUI พร้อม" : (h.image.error || "ComfyUI ยังไม่พร้อม"),
