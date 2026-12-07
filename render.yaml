@@ -1,0 +1,14 @@
+# Render blueprint (optional). Secrets are asked for in the dashboard (sync: false).
+services:
+  - type: web
+    name: dos-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /login
+    envVars:
+      - {key: ADMIN_USERNAME, value: admin}
+      - {key: ADMIN_PASSWORD, sync: false}
+      - {key: LLM_BACKEND, value: openai}
+      - {key: LLM_BASE_URL, value: "https://api.groq.com/openai/v1"}
+      - {key: LLM_API_KEY, sync: false}
+      - {key: LLM_MODEL, value: llama-3.3-70b-versatile}

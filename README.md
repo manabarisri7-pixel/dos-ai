@@ -1,0 +1,66 @@
+# Dos AI (public edition)
+
+แชตผู้ช่วย AI ภาษาไทย/อังกฤษ ที่ล็อกอินก่อนใช้ รองรับแนบไฟล์ (Word / Excel / PDF / ข้อความ) และคิวโมเดล
+A login-protected Thai/English AI chat assistant with file attachments and a fair model queue.
+
+---
+
+## เริ่มใช้งานเร็ว (ไทย)
+
+1. ตั้งค่า (ดู `.env.example`): อย่างน้อย `ADMIN_USERNAME`, `ADMIN_PASSWORD` (8 ตัวขึ้นไป — **ไม่มีรหัสผ่านเริ่มต้น**)
+   และโมเดล: `LLM_BACKEND=openai` + `LLM_BASE_URL` + `LLM_API_KEY` + `LLM_MODEL` (ไม่ต้องมี GPU)
+   หรือ `LLM_BACKEND=ollama` + `OLLAMA_URL`
+2. รัน: `pip install -r requirements.txt && ./run.sh` แล้วเปิด `http://localhost:8000`
+3. หรือรันด้วย Docker: `docker build -t dos-ai . && docker run -p 8000:8000 -v dosdata:/data --env-file .env dos-ai`
+4. เพิ่มผู้ใช้: `python manage_users.py add ชื่อ` (หรือตั้ง `SIGNUP=on` ให้สมัครเองที่ `/signup` — ปิดเป็นค่าเริ่มต้น)
+
+## Quick start (English)
+
+1. Set the environment (see `.env.example`): `ADMIN_USERNAME` + `ADMIN_PASSWORD` (min 8 chars, **no default password**)
+   and a model: `LLM_BACKEND=openai` with `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` (any OpenAI-compatible API, no GPU),
+   or `LLM_BACKEND=ollama` with `OLLAMA_URL`.
+2. Run: `pip install -r requirements.txt && ./run.sh`, open `http://localhost:8000`.
+3. Docker: `docker build -t dos-ai . && docker run -p 8000:8000 -v dosdata:/data --env-file .env dos-ai`.
+4. More users: `python manage_users.py add NAME`, or `SIGNUP=on` for a public `/signup` page (off by default).
+
+## Deploy (Render / Railway / Fly.io / Hugging Face Spaces / VPS)
+
+- Any host that builds a `Dockerfile` works. Set the variables from `.env.example` in the host's **Environment** page;
+  put `ADMIN_PASSWORD` and `LLM_API_KEY` there as secrets, never in files.
+- The host provides HTTPS. Keep `TRUST_PROXY=1` (default) behind a proxy so rate limits see the real client IP;
+  set `TRUST_PROXY=0` if the app is exposed directly with no proxy.
+- Port: the app listens on `$PORT` (default 8000). Hugging Face Docker Spaces: set `PORT=7860` (and `app_port: 7860` in the Space README).
+- Storage: users, chats and uploads live in `DATA_DIR` (`/data` in Docker). Free tiers wipe it on restart; mount a volume to keep it.
+- Run **one** worker (the default): the model queue, rate limits and chat files are per process.
+- `render.yaml` and `Procfile` are included as starting points.
+
+## What is configurable
+
+| Area | Variables |
+|---|---|
+| Text model | `LLM_BACKEND` (`ollama` / `openai`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `OLLAMA_URL`, `LLM_TIMEOUT` |
+| Admin / accounts | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SIGNUP` (off), `MAX_USERS` |
+| Limits | `RATE_LIMIT_PER_MIN`, `CHAT_RATE_PER_MIN`, `LOGIN_RATE_PER_MIN`, `DAILY_MESSAGE_LIMIT`, `MAX_UPLOAD_MB`, `MAX_BODY_KB` |
+| Optional features | `IMAGE_GEN` (off; needs ComfyUI), `WEB_SEARCH` / `WEB_FETCH` (off), OCR for scanned PDFs/photos (off: no OCR module is shipped) |
+| Cookies / proxy | `COOKIE_SECURE` (`auto`), `TRUST_PROXY` |
+| Storage | `DATA_DIR`, `PORT` |
+
+## Public-safety notes
+
+- No built-in account or password; the first admin comes from the environment (only while there are no users) or `manage_users.py`.
+- Passwords are salted PBKDF2 hashes; sessions are signed HttpOnly cookies (Secure on https); failed logins are throttled per IP and per name.
+- Per-IP rate limits, request-size and upload-size limits, security headers, no public API docs, and a per-user daily message cap
+  (`DAILY_MESSAGE_LIMIT`) so a public site cannot run up your API bill without bound.
+- Ordinary users can only chat with the assistant (and attach files). The `/team` page, team jobs and generated outputs are admin only.
+- Web search and link reading are off by default; when turned on, queries are screened for personal data and links to private networks are refused.
+- The app reads only files users upload into `DATA_DIR`; there is no feature that reads other paths on the server.
+
+## Not included in this edition
+
+Company-internal modules (knowledge bases, form drafting, Excel-from-chat cards, the tool-using agent mode, OCR/vision)
+are not part of the public edition.
+
+## Tests
+
+`python tests/smoke_test.py` starts a fake OpenAI-compatible LLM and the app, then checks login, a chat round trip, the limits.
+`python tests/ollama_backend_test.py` checks the Ollama backend against a fake Ollama.
